@@ -3,8 +3,13 @@
 - <https://github.com/godotjs/GodotJS/releases>（上游）
 - <https://github.com/wszgrcy/GodotJS/releases>（本项目维护者自编译）
 
-当前对齐 **GodotJS 1.3.8**（Godot 4.7.2 + V8 12.6），下载 `linux-editor-4.7.2-v8.zip` /
-`windows-editor-4.7.2-v8.zip`。目录名只区分平台与运行时，**不带引擎版本号**，升级时直接覆盖同一个文件。
+这里**不写 GodotJS 版次，也不写 md5 / sha256 / V8 版本号**：写死就得每次升级回来改，
+漏改一处就把下一个人带偏（本项目真出过事——校验值没跟着升级改，照着核对的人把对的
+引擎当成放错的换掉了）。要装哪一份看配置里写死的那一个地方：CI 与本地下载都读
+`.github/workflows/publish.yml` 的 `GODOTJS_TAG`，`tools/ci/install-godotjs.sh` 用它拼资产名，
+版本号不在别处重复。资产名形如 `linux-editor-<Godot 版本>-v8.zip`，本项目要 Godot 4.7.2 那批。
+
+目录名只区分平台与运行时，**不带引擎版本号**，换引擎时直接覆盖同一个文件。
 
 ```
 bin/
@@ -16,6 +21,12 @@ bin/
     ├── godot.windows.editor.x86_64.console.exe
     └── icudtl.dat
 ```
+
+## 引擎必须满足的两条能力（不提版本号）
+
+1. **能把 `.ts` 源路径映射到 `.mjs` 产物**。本项目构建产物是原生 ESM 的 `.mjs`，脚本类
+   产物也只有 `.mjs`。映射不生效时类能注册上，但 `new` 会让引擎 FATAL 崩进程。
+2. **带 ICU 数据（随包发 `icudtl.dat`）**，见下一节。
 
 ## icudtl.dat 必须跟二进制放在一起
 
@@ -36,25 +47,34 @@ release 包里带一份 `icudtl.dat`（V8 的 ICU 语言资源，约 10 MB），
 导出构建时同样要把 `icudtl.dat` 带到可执行文件旁边（或打进 pck 走 `res://icudtl.dat`，
 Android 只能这么带）。
 
-## 确认手上那份对不对
+## 确认手上那份对不对：验行为，不比对校验值
 
-`--version` 只记 Godot 内核（各版次都报 `4.7.2.stable.gh.ed1daf0bf`），分不出 GodotJS 版次；
-`strings` 里的版本串来自手维护的 `jsb_version.h`，也不能用来判版次。比 md5：
-
-| 文件 | md5 |
-| --- | --- |
-| `linux-v8/godot.linuxbsd.editor.x86_64` | `77117cac35e7ab534f9feb0451605d79` |
-| `windows-v8/godot.windows.editor.x86_64.exe` | `19beb6bf56ef00b7177a1e77ea34ecd2` |
-| `windows-v8/godot.windows.editor.x86_64.console.exe` | `188f64ea6b538f76c2c47e2f28cda021` |
-| `icudtl.dat`（两份相同） | `ffd67c1e24cb35dc109a24024b1ba7ec` |
+`--version` 只记 Godot 内核（各版次都报同一个串），分不出 GodotJS 那一层；
+`strings` 里的版本串来自手维护的 `jsb_version.h`，常年停在旧值，也不能用来判断。
+本项目实际用这三条：
 
 ```bash
-md5sum bin/linux-v8/godot.linuxbsd.editor.x86_64 bin/linux-v8/icudtl.dat
+tools/ci/install-godotjs.sh linux            # 按 workflow 里写的那个 tag 下载并放好
+pnpm run gen:typings                         # 由引擎自己导出 typings
+pnpm run test                                # 引擎内测试跑通，才算这份引擎可用
 ```
 
-想确认 ICU 真的通了，看启动日志就行：带 `--verbose` 起引擎，出现
-`ICU data initialized` 说明数据加载上了；出现 `ICU data not loaded from ...` 说明没找到，
-Intl 那套就是坏的。
+`pnpm run gen:typings` 自带两道拦网：产物里没有 `.d.ts` 会报错；`.d.ts` 里没有 `Node.name`
+属性会报错（那是引擎导出来的，缺了就说明放的不是本仓库要对齐的那份引擎）。
+
+想确认 ICU 通了没有，带 `--verbose` 起引擎看日志：出现 `ICU data initialized` 是好的，
+出现 `ICU data not loaded from ...` 说明没找到，`Intl.*` 那套就是坏的。
+
+### 要核对下载包本身：向发布页现查，别把值抄进文档
+
+GitHub 的 release API 直接给每个资产文件的 sha256，跟本地 zip 对一次即可：
+
+```bash
+curl -sS -H "Accept: application/vnd.github+json" \
+  https://api.github.com/repos/wszgrcy/GodotJS/releases/latest \
+  | python3 -c 'import json,sys;[print(a["name"],a["digest"].removeprefix("sha256:")) for a in json.load(sys.stdin)["assets"]]'
+sha256sum linux-editor-4.7.2-v8.zip   # 与上面同名那一行的值相同即可
+```
 
 CI 下载走 `tools/ci/install-godotjs.sh`（它会顺带检查 `icudtl.dat` 有没有解出来），版本号集中在
 `.github/workflows/publish.yml` 顶部的 `GODOTJS_REPO` / `GODOTJS_TAG` / `GODOT_VERSION` /

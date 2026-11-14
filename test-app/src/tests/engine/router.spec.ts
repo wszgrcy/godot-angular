@@ -91,8 +91,8 @@ function findButton(root: any, text: string): any {
  * `HistoryStateManager.registerNonRouterCurrentEntryChangeListener` 里包了一层 `setTimeout`，
  * 而 `whenStable()` 等的是 PendingTasks，不会替这个定时器买单。
  *
- * 延时不能写 0：路由那层也是 0ms，两个 0ms 定时器谁先响由引擎的定时器轮决定（GodotJS 1.4.5
- * 起改成按到期时间排，后武装的 0ms 会插到前面）。写 40ms（本环境约 2~6 帧）让路由那层先跑完。
+ * 延时不能写 0：路由那层也是 0ms，两个 0ms 定时器谁先响由引擎的定时器轮决定（现在的引擎
+ * 按到期时间排序，后武装的 0ms 会插到前面）。写 40ms（本环境约 2~6 帧）让路由那层先跑完。
  */
 async function flushMacrotask(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 40));
