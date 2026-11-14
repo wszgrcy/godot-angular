@@ -13,8 +13,10 @@ permissions:
 
 env:
 
+  # 引擎版次只写在这一处（文档里不重复），install-godotjs.sh 拿它拼资产名。
+  # 换引擎就改这里，并把 bin/<平台>-v8/ 下的二进制一并覆盖。
   GODOTJS_REPO: wszgrcy/GodotJS
-  GODOTJS_TAG: 1.3.8
+  GODOTJS_TAG: 1.4.5
   GODOT_VERSION: 4.7.2
   GODOT_RUNTIME: v8
 
