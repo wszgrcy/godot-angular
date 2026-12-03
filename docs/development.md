@@ -399,7 +399,7 @@ pnpm run build        # dist/：软链落地，消费方立刻看得到
 | 能力 | 方法 | 无头下 |
 | --- | --- | --- |
 | 定位 | `byName` / `byText` / `byClass` / `byType` | 可用 |
-| 输入注入 | `click` / `hover` / `typeText` / `pressKey` | 点击与键盘可用；`hover` 靠移动真实指针，无头下不动 |
+| 输入注入 | `click` / `hover` / `typeText` / `pressKey` | 可用（指针位置靠注入事件，不依赖真实光标） |
 | 读取像素 | `screenshot` / `countColor` / `hasColor` / `savePng` | 直接报错，不返回空图 |
 | 等待 | `settle` / `waitFor` / `waitForColor` | 可用 |
 
@@ -421,8 +421,10 @@ cd test-app && ../node_modules/.bin/ng test --configuration=headless  # 无头�
 - **用 `waitForColor` 轮询，而不是固定等几帧**。`_process` 在本帧绘制之前执行，截图取到的是
   上一帧的画面；指针事件从窗口系统送过来还要多花几帧，且帧数不稳定。固定等两帧实测会
   间歇性误报，轮询到颜出现（超时上限 60 帧）才不会拿偶发慢一帧当失败。
-- **悬停使用 `Input.warp_mouse()` 实际移动指针**，而不是 `emit_signal("mouse_entered")`。
-  后者只能让样式层写入颜色，无法验证按钮是否按悬停状态绘制。
+- **悬停靠注入 `InputEventMouseMotion` 事件移动指针**（`Screen.hover` / `movePointer`），
+  而不是 `emit_signal("mouse_entered")`：后者只能让样式层写入颜色，无法验证按钮是否按悬停
+  状态绘制。**全仓禁用 `Input.warp_mouse()`**——它挪的是操作系统的真实光标，测试跑起来会
+  把用户正在用的鼠标抢走，属于破坏性行为；注入事件在引擎侧与真实移动等价，两种模式都生效。
 - **有头专属用例用 `describe.skipIf(!isHeaded())` 包起来**。需要真实指针或真实渲染的断言
   （`:hover` 合成态到底画哪一支、贴图是否真画出来、悬停冒泡在真实事件下成不成立）写在各自
   的 spec 末尾，无头下整组跳过而不是静默通过。写这种用例前先问一句：它验的是不是
@@ -433,7 +435,8 @@ cd test-app && ../node_modules/.bin/ng test --configuration=headless  # 无头�
   2. 注入过全局样式表（`provideGlobalCss`）的文件必须在 `afterAll` 里调
      `resetGlobalCssCache()`，否则 `readGlobalCss()` 的缓存会把这条规则给后面每个运行时重注一遍。
   3. 指针停在某个控件上时，引擎会给后来建在该位置的控件发真实的 `mouse_entered`，依赖悬停
-     状态的用例会随机失败。`initGodotTestEnvironment()` 已在每个用例开始时把指针移到窗口右下角。
+     状态的用例会随机失败。`initGodotTestEnvironment()` 已在每个用例开始时把**引擎记下的**
+     指针位置归到窗口右下角（注入事件，不动用户的真实光标）。
 
 CI 侧不需要单独的工作流：`publish.yml` 的 ubuntu job 就是开 Xvfb（1280x720）后直接跑
 `pnpm run test:ci`，像素用例与其它用例同批跑，截图作为 artifact 上传（失败时也上传）。

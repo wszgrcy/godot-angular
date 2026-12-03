@@ -5,6 +5,7 @@ import {
   Input,
   InputEventKey,
   InputEventMouseButton,
+  InputEventMouseMotion,
   Node,
   Vector2,
   Vector2i,
@@ -23,6 +24,9 @@ import { awaitFrames, walkNodes } from "./render";
  * - 定位与输入注入在无头模式下同样有效（实测：点击能触发 `Button.pressed`，
  *   键盘输入能写进 `LineEdit.text`）。
  * - 读取像素必须有头模式。无头下 `Viewport.get_texture().get_image()` 返回 null。
+ *
+ * 约定位：指针位置只靠注入 `InputEventMouseMotion` 驱动（见 `movePointer`），
+ * 全仓禁用 `Input.warp_mouse()`——它会挪动用户桌面上的真实光标。
  */
 
 /** 颜色用 0..1 的三个分量表示，与 `Image.get_pixel()` 返回的 `Color` 一致 */
@@ -82,6 +86,22 @@ function classesOf(node: Node): Set<string> | null {
 /** 字符对应的引擎按键码：字母与数字用其大写字母码（`KEY_A` 为 65，`KEY_0` 为 48） */
 function keycodeOf(ch: string): number {
   return ch.toUpperCase().charCodeAt(0);
+}
+
+/**
+ * 把**引擎记下的**指针位置移到 `at`，操作系统的真实光标一动不动。
+ *
+ * 禁止用 `Input.warp_mouse()`：它挪的是桌面上的真实光标，测试跑起来会把用户的鼠标抢走，
+ * 机器在测试期间没法用。这里改成注入一条 `InputEventMouseMotion`，引擎侧与真实移动产生的
+ * 事件等价——悬停命中、`Input.get_mouse_position()` 都照常更新，而且无头模式下同样有效。
+ *
+ * 代价是有头模式下，用户真的挪一下鼠标就会覆盖掉注入的位置，因此注入与断言之间不要留太长。
+ */
+export function movePointer(at: Vector2): void {
+  const ev = new InputEventMouseMotion();
+  ev.position = at;
+  ev.global_position = at;
+  Input.parse_input_event(ev);
 }
 
 /**
@@ -152,11 +172,11 @@ export class Screen {
    * 点击：先把指针移到目标上，再分两帧按下与抬起。
    *
    * 两个步骤都实测过：按下与抬起放在同一帧不会触发 `pressed`；指针位置不更新时，
-   * 事件坐标落在别处也不会命中目标。
+   * 事件坐标落在别处也不会命中目标。移动指针走 `movePointer`（注入事件），不动真实光标。
    */
   async click(target: Node): Promise<void> {
     const at = this.centerOf(target);
-    Input.warp_mouse(at);
+    movePointer(at);
     await this.settle(1);
     this.mouseButton(true, at);
     await this.settle(1);
@@ -164,16 +184,16 @@ export class Screen {
     await this.settle(1);
   }
 
-  /** 把指针移到节点上并停留，用于 `:hover` 这类依赖真实指针位置的样式 */
+  /** 把指针移到节点上并停留，用于 `:hover` 这类依赖指针位置的样式 */
   async hover(target: Node): Promise<void> {
-    Input.warp_mouse(this.centerOf(target));
+    movePointer(this.centerOf(target));
     await this.settle(2);
   }
 
   /** 把指针移到窗口右下角，离开所有控件，用于验证悬停样式已撤销 */
   async moveMouseAway(): Promise<void> {
     const size = this.viewport.size;
-    Input.warp_mouse(new Vector2(size.x - 4, size.y - 4));
+    movePointer(new Vector2(size.x - 4, size.y - 4));
     await this.settle(2);
   }
 

@@ -10,7 +10,7 @@ import {
   ɵINJECTOR_SCOPE,
 } from "@angular/core";
 import { TestBed, TestComponentRenderer } from "@angular/core/testing";
-import { Control, Input, Vector2 } from "godot";
+import { Control, Vector2 } from "godot";
 import {
   GODOT_HEADLESS,
   GODOT_LOCATION_PROVIDERS,
@@ -22,6 +22,7 @@ import {
   StyleRuntime,
 } from "godot-angular/core";
 import { getEngineSceneRoot } from "./render";
+import { movePointer } from "./screen";
 
 /** 当前用例的根 Control。由 `initGodotTestEnvironment()` 在每个用例更换一个 */
 let currentRoot: Control | null = null;
@@ -74,19 +75,22 @@ class GodotTestComponentRenderer extends TestComponentRenderer {
 export class GodotTestingModule {}
 
 /**
- * 把指针移到测试根之外的位置。
+ * 把引擎记下的指针位置移到测试根之外。
  *
  * 有头模式下指针停在桌面的某个位置，一旦落在某个用例刚建好的控件上，引擎就会发出真实的
  * `mouse_entered`，那些依赖悬停状态的用例因此会随机失败。每个用例开始时把指针归位，
- * 就把这个变量消除了。无头下 `warp_mouse` 什么都不做，对无头模式没有影响。
+ * 就把这个变量消除了。
+ *
+ * 归位只注入一条鼠标移动事件（见 `movePointer`），**不会**挪动操作系统的真实光标，
+ * 因此测试期间用户的鼠标照常用；无头模式下它同样只是写一下引擎里的指针位置。
  *
  * 位置取窗口右下角：测试根通常从左上角铺开且远小于窗口，因此两者不会重叠。
  */
-function parkMouse(root: Control): void {
+function parkPointer(root: Control): void {
   const window = root.get_tree()?.root as unknown as { size?: Vector2 } | undefined;
   const size = window?.size;
   if (!size) return;
-  Input.warp_mouse(new Vector2(Math.max(size.x - 2, 0), Math.max(size.y - 2, 0)));
+  movePointer(new Vector2(Math.max(size.x - 2, 0), Math.max(size.y - 2, 0)));
 }
 
 /**
@@ -105,7 +109,7 @@ export function initGodotTestEnvironment(options: { width?: number; height?: num
   // 无头模式下 Control 默认 0x0，容器布局断言会失去意义，因此显式给定尺寸
   root.size = new Vector2(options.width ?? 600, options.height ?? 400);
   currentRoot = root;
-  parkMouse(root);
+  parkPointer(root);
 
   TestBed.resetTestEnvironment();
   TestBed.initTestEnvironment(GodotTestingModule, platformCore(GODOT_PLATFORM_PROVIDERS), {

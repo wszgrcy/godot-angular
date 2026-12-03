@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Button, Callable, Input, Label, LineEdit, Vector2 } from "godot";
+import { Button, Callable, Label, LineEdit, Vector2 } from "godot";
 import { Screen, initGodotTestEnvironment, isHeaded } from "godot-angular/testing";
 
 /**
@@ -48,8 +48,7 @@ describe("Screen 交互工具", () => {
     // 指针停在控件上会让后面的用例收到多余的悬停事件，焦点残留同理，所以收尾时清掉。
     // 节点本身不 free：其余用例也不在收尾时释放测试根，释放反而会让测试环境持有已释放引用。
     entry.release_focus();
-    Input.warp_mouse(new Vector2(4000, 4000));
-    await screen.settle(2);
+    await screen.moveMouseAway();
   });
 
   it("按名字与按文本定位", () => {
