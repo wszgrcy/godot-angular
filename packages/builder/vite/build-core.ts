@@ -24,6 +24,7 @@ import {
 } from "./polyfill";
 
 import { cssPlugins, GLOBAL_CSS_VIRTUAL } from "./css-plugin";
+import { entryImportLockPlugin } from "./entry-import-plugin";
 import { godotInteropPlugin } from "./godot-interop";
 import { isExternalDependency, isGodotBuiltinModule, normalizeAssets, normalizeEntries, normalizeGlobalStyles } from "./options";
 import { assertEngineOutDir } from "./engine-out-dir";
@@ -411,6 +412,8 @@ async function prepareConfig(
       // polyfill 由一个插件同时管理两头（虚拟入口 + 产物层注入 require）。必须在最前面：
       // 它的 resolveId 要抢在 vite 核心解析之前
       polyfillPlugin({ resRoot: outResRoot, extras }),
+      // 入口之间互相 import 时锁到对方的产物文件（必须在 angular 之前，见插件顶部说明）
+      entryImportLockPlugin(input, (m) => context.logger.info(m)),
       ...angularPlugins(tsConfig, fileReplacements, context),
       // CSS 通道（源码层 styleUrls 守卫 + 全局样式虚拟模块）。数组位置只决定同阶段的先后，
       // 真正的顺序由 enforce 决定（源码层必须抢在 analog 之前）。
