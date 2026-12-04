@@ -1,3 +1,10 @@
+/**
+ * 必须保持 `.mts`（真 ESM）：仓库根 package.json 无 `"type": "module"`，`.ts` 会被 tsx 当作 CJS 编译，
+ * `import "vite"` 变成 `require("vite")`。vite 8.4.x 的 `native:manifest-compatible` 插件假定 rolldown
+ * 原生 manifest 插件已把 `.vite/manifest.json` 放进 bundle（8.3.x 在 `build.manifest` 为空时直接跳过该
+ * 插件），CJS 加载路径下该资产尚未就位，构建即抛 `Cannot read properties of undefined (reading "type")`。
+ * 实测同一份文件：`.ts` 必失败、`.mts` 必通过；若改回 `.ts`，请改为 `await import("vite")`。
+ */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";

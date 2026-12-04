@@ -62,7 +62,7 @@ type InputSourceMap = Parameters<Instrumenter["instrumentSync"]>[2];
  *   istanbul 生成报告时就会串位。
  */
 export async function createCoverageInstrumenter(produceSourceMap = false): Promise<Instrumenter> {
-  // 使用字面量 specifier：tools/vite-build.ts 将裸标识符一律判定为 external，istanbul 不会被
+  // 使用字面量 specifier：tools/vite-build.mts 将裸标识符一律判定为 external，istanbul 不会被
   // 内联进 builder 产物，仅在确实开启 coverage 时才被解析。
   const { createInstrumenter } = await import("istanbul-lib-instrument");
   return createInstrumenter({
