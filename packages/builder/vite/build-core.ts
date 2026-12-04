@@ -192,7 +192,6 @@ export type GodotViteBuildInternals = {
    * 引擎测试用它将入口替换为虚拟模块：场景脚本不应让使用方自行编写一份。
    */
   inputOverride?: Record<string, string>;
-  logLevel?: InlineConfig["logLevel"];
 };
 
 /**
@@ -323,7 +322,7 @@ async function prepareConfig(
     statsJson,
     watch,
     poll,
-    verbose,
+    logLevel,
   } = options;
 
   // 引擎只认 .godot/GodotJS 前缀，写到外面时带导出属性的脚本类会让引擎硬崩，
@@ -388,7 +387,7 @@ async function prepareConfig(
     configFile: false,
     root: context.workspaceRoot,
     mode: optimize.scripts ? "production" : "development",
-    logLevel: options.logLevel ?? (verbose ? "info" : "warn"),
+    logLevel,
     cacheDir: resolve(context.workspaceRoot, ".ng-cache"),
     // 裸 `global` 必须编译期替换：GodotJS 中 global/self/window 全不存在，而很多“自动注入
     // 全局”的库写 (typeof self !== "undefined" ? self : global)。运行时补 globalThis.global
