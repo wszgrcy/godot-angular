@@ -40,7 +40,6 @@ const UPSTREAM_FIELDS = [
   "statsJson",
   "styles",
   "tsConfig",
-  "verbose",
   "watch",
 ] as const;
 

@@ -29,6 +29,7 @@ export {
   isHeaded,
   requireHeaded,
   provideGlobalCss,
+  movePointer,
   type Rgb,
 } from "./screen";
 // 告警去重表与运行期开关的重置（定义于 core/warn，此处仅转发至测试入口）。

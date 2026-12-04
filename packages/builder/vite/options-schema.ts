@@ -439,9 +439,16 @@ export const sharedOptionFields = {
       v.description("轮询间隔（毫秒），用于 watch 在网络盘/容器中不触发的场景。"),
     ),
   ),
-  verbose: v.optional(
-    v.pipe(v.boolean(), v.description("更详细的构建日志。")),
-    false,
+  logLevel: v.optional(
+    v.pipe(
+      v.picklist(["silent", "info", "warn", "error"]),
+      v.description(
+        "构建日志详细程度，默认 info（Vite banner、「✓ N modules transformed」、产物清单与耗时，" +
+          "连同插件 info 级日志）。降为 warn 会把上面这些一并吞掉，只剩告警与错误；" +
+          "构建器自身走 architect logger 的输出不受本选项影响。",
+      ),
+    ),
+    "info",
   ),
 };
 

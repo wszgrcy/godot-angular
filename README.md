@@ -1155,7 +1155,7 @@ SIGILL 硬崩——不是 JS 异常，JS 侧的 try/catch 拦不住。
 | `loader` | 仅支持 `text` 与 `base64` |
 | `budgets` `statsJson` | 判定与报错文案与官方一致 |
 | `watch` `poll` | 仅保证产物更新。Godot 将 `.js` 作为 Script 资源缓存，引擎不重启或不执行 `--import` 时读取不到新内容 |
-| `verbose` | 详细构建日志 |
+| `logLevel` | 构建日志详细程度：`silent` / `info`（默认）/ `warn` / `error`。默认 info 会输出 Vite banner、模块数、产物清单与耗时；降为 `warn` 只剩告警与错误 |
 
 不提供 `aot` 选项：始终使用 AOT 编译，运行环境不支持运行时 JIT。
 
@@ -1166,6 +1166,7 @@ SIGILL 硬崩——不是 JS 异常，JS 侧的 try/catch 拦不住。
 | `index` `baseHref` `deployUrl` `crossOrigin` `subresourceIntegrity` `browser` `security` `scripts` `ssr` `server` `serviceWorker` `prerender` `appShell` `outputMode` `inlineStyleLanguage` | 浏览器与 HTML 专用，无对应概念 |
 | `localize` `i18nDuplicateTranslation` `i18nMissingTranslation` | 官方 i18n 流程未接入 |
 | `stylePreprocessorOptions` `webWorkerTsConfig` `allowedCommonJsDependencies` `namedChunks` `extractLicenses` `progress` `clearScreen` | 无对应行为，或需通过 `viteConfig` 配置 |
+| `verbose` | 改用 `logLevel`：它是官方的「开 / 不开详细日志」，而这里四个等级都需要（`silent` 用在前台工具、`error` 用在只关心失败的脚本） |
 
 ### `godot-angular:vitest`
 

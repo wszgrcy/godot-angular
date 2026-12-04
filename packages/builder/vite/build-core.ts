@@ -24,6 +24,7 @@ import {
 } from "./polyfill";
 
 import { cssPlugins, GLOBAL_CSS_VIRTUAL } from "./css-plugin";
+import { entryImportLockPlugin } from "./entry-import-plugin";
 import { godotInteropPlugin } from "./godot-interop";
 import { isExternalDependency, isGodotBuiltinModule, normalizeAssets, normalizeEntries, normalizeGlobalStyles } from "./options";
 import { assertEngineOutDir } from "./engine-out-dir";
@@ -191,7 +192,6 @@ export type GodotViteBuildInternals = {
    * 引擎测试用它将入口替换为虚拟模块：场景脚本不应让使用方自行编写一份。
    */
   inputOverride?: Record<string, string>;
-  logLevel?: InlineConfig["logLevel"];
 };
 
 /**
@@ -322,7 +322,7 @@ async function prepareConfig(
     statsJson,
     watch,
     poll,
-    verbose,
+    logLevel,
   } = options;
 
   // 引擎只认 .godot/GodotJS 前缀，写到外面时带导出属性的脚本类会让引擎硬崩，
@@ -387,7 +387,7 @@ async function prepareConfig(
     configFile: false,
     root: context.workspaceRoot,
     mode: optimize.scripts ? "production" : "development",
-    logLevel: options.logLevel ?? (verbose ? "info" : "warn"),
+    logLevel,
     cacheDir: resolve(context.workspaceRoot, ".ng-cache"),
     // 裸 `global` 必须编译期替换：GodotJS 中 global/self/window 全不存在，而很多“自动注入
     // 全局”的库写 (typeof self !== "undefined" ? self : global)。运行时补 globalThis.global
@@ -411,6 +411,8 @@ async function prepareConfig(
       // polyfill 由一个插件同时管理两头（虚拟入口 + 产物层注入 require）。必须在最前面：
       // 它的 resolveId 要抢在 vite 核心解析之前
       polyfillPlugin({ resRoot: outResRoot, extras }),
+      // 入口之间互相 import 时锁到对方的产物文件（必须在 angular 之前，见插件顶部说明）
+      entryImportLockPlugin(input, (m) => context.logger.info(m)),
       ...angularPlugins(tsConfig, fileReplacements, context),
       // CSS 通道（源码层 styleUrls 守卫 + 全局样式虚拟模块）。数组位置只决定同阶段的先后，
       // 真正的顺序由 enforce 决定（源码层必须抢在 analog 之前）。

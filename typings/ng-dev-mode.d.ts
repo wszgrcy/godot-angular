@@ -8,7 +8,7 @@
  *
  * 各环境由谁保证其存在：
  * - 应用产物（含引擎测试 bundle）：上述 `define`，始终有值。
- * - Node 侧（builder 在构建期 lint 样式）：不依赖运行期全局。`tools/vite-build.ts` 将
+ * - Node 侧（builder 在构建期 lint 样式）：不依赖运行期全局。`tools/vite-build.mts` 将
  *   `godot-angular/css` 内联至 builder 产物（该依赖通常为 external 的发布物，ng-packagr
  *   不做 define，其中会残留自由标识符），并对这份副本 `define: { ngDevMode: "true" }`。
  *   builder 本身即处于开发态，告警照常收集。
