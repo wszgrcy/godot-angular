@@ -108,6 +108,7 @@ class AboutComp {}
 
 @Component({
   selector: "t-rt-detail",
+  schemas: [NO_ERRORS_SCHEMA],
   template: `<Label name="detail" text="{{ label() }}"></Label>`,
 })
 class DetailComp {

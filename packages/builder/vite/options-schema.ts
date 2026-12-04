@@ -319,6 +319,19 @@ export const sharedOptionFields = {
       ),
     ),
   ),
+  compilation: v.optional(
+    v.pipe(
+      v.picklist(["ngp", "ngtsc"]),
+      v.description(
+        "Angular 编译后端，默认 ngp。ngp 是 Angular 官方编译器的新一代实现（整程序一次分析）；"
+          + "它对模板必做 DOM schema 校验：Godot 节点名（Label、VBoxContainer 等）不是 HTML 元素，"
+          + "因此模板里用到它们的组件必须写 `schemas: [NO_ERRORS_SCHEMA]`，否则构建会报"
+          + "“xxx is not a known element”。ngtsc 是上一代编译器，不做这项校验；模板里不想补 "
+          + "schemas 的存量工程可用它过渡。",
+      ),
+    ),
+    "ngp",
+  ),
 
   // —— 名称与语义对齐 @angular/build:application ——
   tsConfig: v.pipe(v.string(), v.description("应用 tsconfig（相对 workspaceRoot）。")),

@@ -9,7 +9,7 @@
  * 本文件的判据一律用 `get_name()` / `find_child` / `get_node`，不用 `.name`：
  * 万一属性绑定哪天退回去，`.name` 读的会是 JS 缓存，两边“一致地错”而测不出问题。
  */
-import { Component, provideZonelessChangeDetection, signal, type Type } from "@angular/core";
+import { Component, NO_ERRORS_SCHEMA, provideZonelessChangeDetection, signal, type Type } from "@angular/core";
 import { ComponentFixture, ComponentFixtureAutoDetect, TestBed } from "@angular/core/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ClassDB, Label } from "godot";
@@ -53,6 +53,7 @@ describe("name → 引擎节点名字", () => {
   it("静态 name 写进引擎，find_child 查得到", async () => {
     @Component({
       selector: "nm-static",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<VBoxContainer name="box"><Label name="real">t</Label></VBoxContainer>`,
     })
     class Comp {}
@@ -69,6 +70,7 @@ describe("name → 引擎节点名字", () => {
   it("name 拼出的 NodePath 可被 get_node 解析", async () => {
     @Component({
       selector: "nm-path",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<VBoxContainer name="box"><Label name="real">t</Label></VBoxContainer>`,
     })
     class Comp {}
@@ -81,6 +83,7 @@ describe("name → 引擎节点名字", () => {
   it("动态 [name] 改名：新名生效，旧名查不到", async () => {
     @Component({
       selector: "nm-dyn",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<VBoxContainer><Label [name]="dyn()">t</Label></VBoxContainer>`,
     })
     class Comp {
@@ -103,6 +106,7 @@ describe("name → 引擎节点名字", () => {
   it("[attr.name] 置 null 是撤销，名字保持不动", async () => {
     @Component({
       selector: "nm-revert",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<VBoxContainer><Button [attr.name]="attrName()">a</Button></VBoxContainer>`,
     })
     class Comp {
@@ -144,6 +148,7 @@ describe("name → 引擎节点名字", () => {
   it("非法字符按文档替换成下划线", async () => {
     @Component({
       selector: "nm-sanitize",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<VBoxContainer><Label name="a.b:c@d">x</Label></VBoxContainer>`,
     })
     class Comp {}
@@ -157,6 +162,7 @@ describe("name → 引擎节点名字", () => {
   it("同级重名由引擎自动改名，不静默留下两个同名节点", async () => {
     @Component({
       selector: "nm-dup",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<VBoxContainer><Button name="dup">d</Button><Button name="dup">d</Button></VBoxContainer>`,
     })
     class Comp {}
@@ -199,6 +205,7 @@ describe("name → 引擎节点名字", () => {
   it("锚点拿到真实名字，且不影响兄弟组合器", async () => {
     @Component({
       selector: "nm-anchor",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`Label + Button { color: rgb(92, 92, 92); }`],
       template: `<VBoxContainer name="box">
         @if (show()) { <Label name="dyn">d</Label> }

@@ -36,6 +36,7 @@ describe("节点 → 模型：host 里绑的信号对不对", () => {
   it("TextEdit 走 text_changed", async () => {
     @Component({
       selector: "t-fa-textedit",
+      schemas: [NO_ERRORS_SCHEMA],
       imports: [FormsModule, GodotTextEditValueAccessor],
       template: `<TextEdit [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></TextEdit>`,
     })
@@ -53,6 +54,7 @@ describe("节点 → 模型：host 里绑的信号对不对", () => {
   it("HSlider 走 value_changed（不能再挂 slider_ended，否则同值推两遍）", async () => {
     @Component({
       selector: "t-fa-slider",
+      schemas: [NO_ERRORS_SCHEMA],
       imports: [FormsModule, GodotSliderValueAccessor],
       template: `<HSlider [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></HSlider>`,
     })
@@ -70,6 +72,7 @@ describe("节点 → 模型：host 里绑的信号对不对", () => {
   it("SpinBox 走 value_changed", async () => {
     @Component({
       selector: "t-fa-spinbox",
+      schemas: [NO_ERRORS_SCHEMA],
       imports: [FormsModule, GodotSpinBoxValueAccessor],
       template: `<SpinBox [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></SpinBox>`,
     })
@@ -90,6 +93,7 @@ describe("节点 → 模型：host 里绑的信号对不对", () => {
   it("HScrollBar 走 value_changed（不是 scrolled）", async () => {
     @Component({
       selector: "t-fa-scrollbar",
+      schemas: [NO_ERRORS_SCHEMA],
       imports: [FormsModule, GodotScrollBarValueAccessor],
       template: `<HScrollBar [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></HScrollBar>`,
     })
@@ -107,6 +111,7 @@ describe("节点 → 模型：host 里绑的信号对不对", () => {
   it("OptionButton 走 item_selected，值是下标", async () => {
     @Component({
       selector: "t-fa-option",
+      schemas: [NO_ERRORS_SCHEMA],
       imports: [FormsModule, GodotOptionButtonValueAccessor],
       template: `<OptionButton [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></OptionButton>`,
     })
@@ -129,6 +134,7 @@ describe("节点 → 模型：host 里绑的信号对不对", () => {
   it("ColorPicker 走 color_changed", async () => {
     @Component({
       selector: "t-fa-color",
+      schemas: [NO_ERRORS_SCHEMA],
       imports: [FormsModule, GodotColorPickerValueAccessor],
       template: `<ColorPicker [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></ColorPicker>`,
     })
@@ -253,6 +259,7 @@ describe("模型 → 节点：writeValue 写的属性对不对", () => {
  */
 @Component({
   selector: "t-fa-list",
+  schemas: [NO_ERRORS_SCHEMA],
   imports: [FormsModule, GodotItemListValueAccessor],
   template: `<ItemList [ngModel]="selected()" (ngModelChange)="selected.set($event)" [disabled]="off()" [ngModelOptions]="{ standalone: true }"></ItemList>`,
 })

@@ -277,7 +277,7 @@ devDependency `"godot-angular": "link:./dist"`，现在改成 `packages/builder/
 `target.oneOf` 分支（同时从兜底分支的 `not.enum` 里排除，否则 `oneOf` 命中两条、校验直接
 失败）。于是 IDE 里的补全与官方一致。构建时的 schema 校验只覆盖【必填项】与（带强制转换的）
 【类型】，未知键不拦。
-`pnpm check:schema` 负责它没过期（当前：application 23 项、vitest 31 项）。
+`pnpm check:schema` 负责它没过期（当前：application 24 项、vitest 32 项）。
 
 ⚠ 这份 schema 只给编辑器用，**构建时拦不住拼错的选项名**：生成的 schema 没有
 `additionalProperties: false`，而 valibot 的 `v.object` 对未声明键是**丢弃而不是报错**
@@ -289,15 +289,21 @@ devDependency `"godot-angular": "link:./dist"`，现在改成 `packages/builder/
 两条链路共用的字段写在 `sharedOptionFields` 里展开两次，不会出现"application 已加而
 vitest 漏加"。
 
-### 构建期不跑类型检查
+### 构建期不跑类型检查（但跑模板 schema 校验）
 
-实测：`ng build` 对 `.ts` 里的类型错误、模板里的未知属性、`strictTemplates: true` 一律
-**不报错**（analog 插件的 diagnostics 没有接到 builder 的错误通道）。因此：
+实测：`ng build` 不跑 TypeScript 检查 —— `.ts` 里的类型错误、`strictTemplates` 的模板类型
+检查（analog 插件的 diagnostics 没有接到 builder 的错误通道，且 `disableTypeChecking: true`）
+一律不报错。因此：
 
 - 类型检查靠 `pnpm typecheck`（根脚本，先 `pnpm run build` 再逐包 `tsc --noEmit`）与编辑器；
-- 模板诊断不会以编译错误的形式出现，写错模板往往在运行时才暴露；
+- 类型类的模板诊断不会以编译错误的形式出现，写错模板往往在运行时才暴露；
 - 最典型的例子是自闭合标签：`<Label />` 会让该组件的 AOT 定义静默缺失，构建成功，
   运行时才报 "needs to be compiled using the JIT compiler"。
+
+但 ngp（默认编译后端）**必做模板 DOM schema 校验**，它不走上面那条诊断通道，而是直接让
+构建失败：未知标签报 `'X' is not a known element`，未知属性绑定报 `Can't bind to 'x' since it
+isn't a known property of 'X'`。Godot 节点标签不是 HTML 元素，因此用它们的组件必须写
+`schemas: [NO_ERRORS_SCHEMA]`（引擎 spec 里约 60 个宿主组件就是这么补的）。
 
 ---
 
@@ -1093,6 +1099,24 @@ Statements 96.94% / Branches 91.38% / Functions 96.41% / Lines 98.33%。
     `Symbol$1`，模块图一变就不重命名了，于是遮蔽全局 `Symbol`，而生成入口的第 4 行正是
     `[Symbol.toStringTag]`。两个结论：补丁入口尽量**只加本地模块、不加包**（`abort-shim.ts`
     因此手写而不用 `abortcontroller-polyfill`）；改动后必须跑引擎套件，光跑 node 侧看不出来。
+
+22. **ngp（`@analogjs/vite-plugin-angular@3` 的 `compilation: "ngp"`，本仓库默认）必做模板 DOM
+    schema 校验，关不掉**，Godot 节点标签因此需要 `schemas: [NO_ERRORS_SCHEMA]`。analog 2.8
+    时代靠的是“`strictTemplates:false` 会推下 `schemas`”，ngp 上这条通路不存在：报错发生在
+    模板解析阶段，会被当作构建期诊断直接失败；`tsconfig` 里写 `"schemas": ["NO_ERRORS_SCHEMA"]`
+    也无效（`options.schemas` 那个字段只收得到 `CUSTOM_ELEMENTS_SCHEMA`）。当时把 `2008 'X' is not
+    a known element` 误判成“可绕的降级提示”，多跑几个用例就露馅：`'text' can't be bound`
+    会成批报出来，而 `@if` 里那个子组件根本不渲染（断言才抓到）。
+
+    另一个坑：ngp 把**同名的局部类归到最后一次声明**。一个文件里两个 `it()` 各自
+    `class Kid` / `imports: [Kid]`，前者拿到的是后者的 `Kid`，选择器对不上时不报错、直接不渲染。
+    已用最小复现坐实（两个同名局部类 + 不同选择器，前者必然挂）。写测试时同一文件内的局部类
+    名字要唯一；改不动的文件用 `compilation: "ngtsc"`。
+
+23. **ngp 产物用 `setClassMetadata`，不是直接写 `ɵcmp` 静态属性**；模板指令也用新形态
+    （`ɵɵdomElement`/`ɵɵdomElementStart`+`ɵɵdomListener`、`ɵɵconditionalCreate`），跟 ngtsc 的
+    `ɵɵelement` 不同。排查“组件没渲染”时，拿旧写法去比对产物会得到错结论。另外 ngp 开头要跑
+    一遍整程序分析（`analyzeOptimized`），单文件构建耗时比 ngtsc 长。
 
 ---
 

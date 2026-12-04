@@ -1,5 +1,5 @@
 /// <reference types="vitest" />
-import { Component, ElementRef, Type, provideZonelessChangeDetection, signal, viewChild } from "@angular/core";
+import { Component, ElementRef, NO_ERRORS_SCHEMA, Type, provideZonelessChangeDetection, signal, viewChild } from "@angular/core";
 import { ComponentFixture, ComponentFixtureAutoDetect, TestBed } from "@angular/core/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { initGodotTestEnvironment } from "godot-angular/testing";
@@ -8,7 +8,7 @@ describe("TestBed 环境（引擎 + AOT）", () => {
   beforeEach(() => initGodotTestEnvironment());
 
   it("组件是 AOT 编译的：template 已经是函数", () => {
-    @Component({ selector: "t-aot", template: `<Label text="aot"></Label>` })
+    @Component({ selector: "t-aot", schemas: [NO_ERRORS_SCHEMA], template: `<Label text="aot"></Label>` })
     class AotComp {}
 
     // JIT 下这两项是 undefined：模板 / viewQuery 需要运行时编译才会生成
@@ -18,6 +18,7 @@ describe("TestBed 环境（引擎 + AOT）", () => {
   it("TestBed 渲染出的是引擎真实节点", async () => {
     @Component({
       selector: "t-hello",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label text="hello"></Label>`,
     })
     class HelloComp {}
@@ -41,6 +42,7 @@ describe("TestBed 环境（引擎 + AOT）", () => {
   it("signal 改完 whenStable 就写入真节点", async () => {
     @Component({
       selector: "t-sig",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label text="{{ count() }}"></Label>`,
     })
     class SigComp {
@@ -59,6 +61,7 @@ describe("TestBed 环境（引擎 + AOT）", () => {
   it("viewChild.required 拿到的是真 Control", async () => {
     @Component({
       selector: "t-vc",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label #lbl text="queried"></Label>`,
     })
     class QueryComp {

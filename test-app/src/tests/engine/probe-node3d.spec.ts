@@ -5,6 +5,7 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
+  NO_ERRORS_SCHEMA,
   Type,
   provideZonelessChangeDetection,
   signal,
@@ -29,6 +30,7 @@ import {
 @Component({
   selector: "app-3d",
   standalone: true,
+  schemas: [NO_ERRORS_SCHEMA],
   // one_shot / wait_time 不能用 [xxx] 绑定：Angular 拒绝以 on 开头的属性名（NG0306），只能在代码里写
   template: `
     <Node3D>
@@ -63,6 +65,7 @@ class Scene3DComponent implements AfterViewInit {
 @Component({
   selector: "app-3d-inset",
   standalone: true,
+  schemas: [NO_ERRORS_SCHEMA],
   // 真实用法：Angular 根是 Control，3D 世界装在 SubViewport 里，由 SubViewportContainer 画到屏幕
   template: `
     <SubViewportContainer stretch="true">

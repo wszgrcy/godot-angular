@@ -80,6 +80,7 @@ class StepperHost {
 /** 初值 null：Forms 初始化一定会 writeValue(null)，这是每个 accessor 都无法避开的前提 */
 @Component({
   selector: "t-fb-line",
+  schemas: [NO_ERRORS_SCHEMA],
   imports: [FormsModule, GodotLineEditValueAccessor],
   template: `<LineEdit [ngModel]="v()" (ngModelChange)="v.set($event)" [disabled]="off()" [ngModelOptions]="{ standalone: true }"></LineEdit>`,
 })
@@ -93,6 +94,7 @@ class LineEditHost {
 /** Range 的空值是 0；适配器不洗类型，模型传入什么就写什么 */
 @Component({
   selector: "t-fb-range",
+  schemas: [NO_ERRORS_SCHEMA],
   imports: [FormsModule, GodotSliderValueAccessor],
   template: `<HSlider [ngModel]="v()" (ngModelChange)="v.set($event)" [disabled]="off()" [ngModelOptions]="{ standalone: true }"></HSlider>`,
 })
@@ -104,6 +106,7 @@ class RangeHost {
 
 @Component({
   selector: "t-fb-check",
+  schemas: [NO_ERRORS_SCHEMA],
   imports: [FormsModule, GodotToggleValueAccessor],
   template: `<CheckBox [ngModel]="on()" (ngModelChange)="on.set($event)" [disabled]="off()" [ngModelOptions]="{ standalone: true }"></CheckBox>`,
 })
@@ -115,6 +118,7 @@ class ToggleHost {
 /** 样式 × 表单：禁用态由 Forms 驱动，而指令自身完全不知道样式运行时的存在（写入走 Renderer2） */
 @Component({
   selector: "t-fb-check-style",
+  schemas: [NO_ERRORS_SCHEMA],
   styles: [`.cbx:disabled { color: rgb(128, 128, 128); }`],
   imports: [FormsModule, GodotToggleValueAccessor],
   template: `<CheckBox class="cbx" [ngModel]="on()" [ngModelOptions]="{ standalone: true }" [disabled]="off()"></CheckBox>`,
@@ -126,6 +130,7 @@ class ToggleStyleHost {
 
 @Component({
   selector: "t-fb-scroll",
+  schemas: [NO_ERRORS_SCHEMA],
   imports: [FormsModule, GodotScrollBarValueAccessor],
   template: `<HScrollBar [ngModel]="v()" (ngModelChange)="v.set($event)" [disabled]="off()" [ngModelOptions]="{ standalone: true }"></HScrollBar>`,
 })
@@ -136,6 +141,7 @@ class ScrollHost {
 
 @Component({
   selector: "t-fb-color",
+  schemas: [NO_ERRORS_SCHEMA],
   imports: [FormsModule, GodotColorPickerValueAccessor],
   template: `<ColorPicker [ngModel]="c()" (ngModelChange)="c.set($event)" [disabled]="off()" [ngModelOptions]="{ standalone: true }"></ColorPicker>`,
 })
@@ -147,6 +153,7 @@ class ColorHost {
 /** 模型传入 null 时 OptionButton 的写入位置是 -1（未选中任何项），而不是 0 */
 @Component({
   selector: "t-fb-option",
+  schemas: [NO_ERRORS_SCHEMA],
   imports: [FormsModule, GodotOptionButtonValueAccessor],
   template: `<OptionButton [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></OptionButton>`,
 })
@@ -379,6 +386,7 @@ describe("setDisabledState：三档写入位置各自验", () => {
 /** selector 中的 [formControl] 分支：响应式表单使用同一个 accessor，但禁用由 control.disable() 驱动 */
 @Component({
   selector: "t-fb-reactive",
+  schemas: [NO_ERRORS_SCHEMA],
   imports: [ReactiveFormsModule, GodotLineEditValueAccessor],
   template: `<LineEdit [formControl]="ctrl"></LineEdit>`,
 })

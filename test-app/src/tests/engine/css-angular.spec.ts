@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation, provideZonelessChangeDetection, signal, type Type } from "@angular/core";
+import { Component, NO_ERRORS_SCHEMA, ViewEncapsulation, provideZonelessChangeDetection, signal, type Type } from "@angular/core";
 import { ComponentFixture, ComponentFixtureAutoDetect, TestBed } from "@angular/core/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { initGodotTestEnvironment, awaitFrames, resetWarnOnce } from "godot-angular/testing";
@@ -68,6 +68,7 @@ describe("组件 styles 端到端", () => {
   it("兄弟组合符走真模板：容器是渲染器创建的，适配方法也得挂上", async () => {
     @Component({
       selector: "t-sib",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`Label + Button { color: rgb(0, 255, 0); }`],
       template: `<VBoxContainer>
         <Label name="a">a</Label>

@@ -229,6 +229,24 @@ godot --headless --path . --import
 
 插值表达式 `{{ value }}` 生成 `Label` 节点。富文本与图文混排请直接使用 `RichTextLabel`。文字一律按 `<Label text="…" />` 写：单独插值只是兜底，不是 CSS 的书写面（它不占样式语义，兄弟组合器也不为它做特例）。
 
+Godot 节点名（`Label`、`VBoxContainer`、`Button`…）不是 HTML 元素，而 Angular 编译器默认会对模板做
+DOM schema 校验，未知标签与未知属性会直接报错。因此模板里用到 Godot 节点标签的组件必须声明
+`NO_ERRORS_SCHEMA`（关掉这项校验）：
+
+```ts
+import { Component, NO_ERRORS_SCHEMA } from "@angular/core";
+
+@Component({
+  selector: "app-root",
+  schemas: [NO_ERRORS_SCHEMA],
+  template: `<Label text="hello"></Label>`,
+})
+export class App {}
+```
+
+只对模板里出现 Godot 标签的组件需要它；只套一层自定义组件（如 `<ui-card>`）的宿主组件不需要。
+编译器后端可切换，见构建选项里的 `compilation`。
+
 ### 属性
 
 Godot 的 `@export` 变量对应 Angular 的属性绑定，例如 `[text]`、`[custom_minimum_size]`、`[size_flags]`。
@@ -1142,6 +1160,7 @@ SIGILL 硬崩——不是 JS 异常，JS 侧的 try/catch 拦不住。
 | `scriptClassEntries` | **已废弃**，请改用 `entries`（两者现在完全等价）。写了会被自动并入 `entries` 并给出一次警告，后续版本会删除 |
 | `outputPath` | 必须是 `.godot/GodotJS`（引擎写死的约定目录）或它的子目录，详见下面的“产物目录” |
 | `viteConfig` | vite 配置文件路径，叠加在本 builder 之上；`plugins` 为追加而非替换 |
+| `compilation` | Angular 编译后端，默认 `ngp`（官方编译器的新一代实现）。它对模板必做 DOM schema 校验，Godot 节点标签因此需要 `schemas: [NO_ERRORS_SCHEMA]`；存量代码不想补 `schemas` 时可选 `ngtsc`（上一代编译器，不做这项校验） |
 | `styles` | 全局样式表，构建期解析并编入产物，运行时作为 application 层样式参与级联。不接受 `bundleName` 与 `inject` |
 | `tsConfig` `outputPath` `sourceMap` `define` | 与官方同名同义 |
 | `optimization` | 同名但仅接受 `true` / `false` 或 `{ scripts }`。`scripts` 开启 JS 压缩并将 `ngDevMode` 固定为 `false`（运行期告警随之停止），关闭时固定为 `true`。不接受 `styles` 与 `fonts`：本包不压缩 CSS、不内联字体，书写时直接报错，而非静默无效 |
@@ -1211,7 +1230,8 @@ SIGILL 硬崩——不是 JS 异常，JS 侧的 try/catch 拦不住。
 - 不支持运行时懒加载（路由 `loadComponent` 等）。所有模块必须在构建期产出：动态 `import()` 能加载已产出的 chunk（`.mjs` 走 V8 的模块机制），但不存在运行时编译。
 - 不支持 `RouterLink` / `RouterLinkActive`：它们的 host listener 要读 `$event.button`，而 `Button.pressed()` 零参数。路由本身可用，跳转写 `router.navigate()`，见[路由](#路由)。
 - 不依赖 `document` 与 DOM API。`document` 仅为占位实现，不具备真实 DOM 语义。`navigator`、`location`、`fetch`、`structuredClone`、`MutationObserver` 等浏览器全局未提供。`@angular/platform-browser` 的 `Browser` / `BrowserModule` 因此不可用；路由不依赖它们，见[路由](#路由)。
-- 构建过程不执行类型检查。TypeScript 类型错误、模板中的未知属性、`strictTemplates` 均不会导致 `ng build` 失败。类型检查需通过 `tsc --noEmit` 或编辑器完成。
+- 构建过程不执行类型检查。TypeScript 类型错误与 `strictTemplates` 的模板类型检查不会导致 `ng build` 失败，仍需通过 `tsc --noEmit` 或编辑器完成。但模板的 **DOM schema 校验不可关闭**：未知标签、未知属性绑定会在构建时报错，这是 Godot 节点标签需要 `schemas: [NO_ERRORS_SCHEMA]` 的原因（见[标签](#标签)）；`compilation: "ngtsc"` 可以绕过这项校验。
+- `compilation: "ngp"`（默认）有一个上游缺陷：同一个文件里出现多个同名的局部类（常见于测试里每个用例内各定一个 `Kid` / `Host`）时，`imports` 会被解析到最后一次声明的那个类，子组件因此匹不上而静默不渲染。同一个文件内的局部类请保证名字唯一；做不到的用 `compilation: "ngtsc"`。
 - `tsconfig` 的 `lib` 中不应包含 `dom`。
 - 一个应用对应一个根 `Control`，`tick()` 必须每帧调用。
 - 文本节点渲染为 `Label`。富文本使用 `RichTextLabel`。

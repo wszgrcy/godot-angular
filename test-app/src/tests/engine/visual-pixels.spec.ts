@@ -1,4 +1,4 @@
-import { Component, provideZonelessChangeDetection, signal } from "@angular/core";
+import { Component, NO_ERRORS_SCHEMA, provideZonelessChangeDetection, signal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -49,6 +49,7 @@ const GLOBAL_CSS = `.glob { color: rgb(255, 0, 255); font-size: 40px; }`;
 @Component({
   selector: "visual-root",
   standalone: true,
+  schemas: [NO_ERRORS_SCHEMA],
   styles: [
     `.title { color: rgb(255, 0, 0); font-size: 40px; }`,
     `.dyn { font-size: 40px; }`,

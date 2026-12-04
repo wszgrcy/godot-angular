@@ -274,26 +274,27 @@ describe("销毁与信号解绑", () => {
   beforeEach(() => initGodotTestEnvironment());
 
   it("@if 移除子组件后再加回来，不报错且功能正常", async () => {
+    // 局部类名在同一文件内必须唯一：ngp 按名字解析 imports，同名局部类会被归到最后一个声明
     @Component({
       selector: "t-kid",
       schemas: [NO_ERRORS_SCHEMA],
       template: `<Button text="k" (click)="hits.update(n => n + 1)"></Button>`,
     })
-    class Kid {
+    class SignalKid {
       readonly hits = signal(0);
     }
 
     @Component({
       selector: "t-host",
-      imports: [Kid],
+      imports: [SignalKid],
       schemas: [NO_ERRORS_SCHEMA],
       template: `@if (show()) { <t-kid></t-kid> }`,
     })
-    class Host {
+    class SignalHost {
       show = signal(true);
     }
 
-    const fixture = await render(Host);
+    const fixture = await render(SignalHost);
     expect(findAllNodes(fixture.nativeElement, "Button").length).toBe(1);
 
     fixture.componentInstance.show.set(false);
@@ -407,21 +408,21 @@ describe("输入输出", () => {
       schemas: [NO_ERRORS_SCHEMA],
       template: `<Button text="b" (click)="fired.emit('go')"></Button>`,
     })
-    class Kid {
+    class EmitKid {
       @Output() fired = new EventEmitter<string>();
     }
 
     @Component({
       selector: "t-emit-host",
-      imports: [Kid],
+      imports: [EmitKid],
       schemas: [NO_ERRORS_SCHEMA],
       template: `<t-emit (fired)="last = $any($event)"></t-emit>`,
     })
-    class Host {
+    class EmitHost {
       last = "";
     }
 
-    const fixture = await render(Host);
+    const fixture = await render(EmitHost);
     findAllNodes(fixture.nativeElement, "Button")[0].emit_signal("pressed");
     await fixture.whenStable();
     expect(fixture.componentInstance.last).toBe("go");
@@ -472,6 +473,7 @@ describe("null 与撤销：Angular 真正递下来的那几种", () => {
   it("[text]=\"null\"：属性绑定递来 null，节点回到默认而不是被引擎拒掉", async () => {
     @Component({
       selector: "t-null-text",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label [text]="t()"></Label>`,
     })
     class NullTextComp {
@@ -490,6 +492,7 @@ describe("null 与撤销：Angular 真正递下来的那几种", () => {
   it("[text]=undefined：与 null 同一条路（GodotJS 对 undefined 一样翻脸）", async () => {
     @Component({
       selector: "t-undef-text",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label [text]="t()"></Label>`,
     })
     class UndefTextComp {
@@ -508,6 +511,7 @@ describe("null 与撤销：Angular 真正递下来的那几种", () => {
   it("[attr.text] 从有值到 null：走 removeAttribute，同样回到默认", async () => {
     @Component({
       selector: "t-null-attr",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label [attr.text]="t()"></Label>`,
     })
     class NullAttrComp {
@@ -526,6 +530,7 @@ describe("null 与撤销：Angular 真正递下来的那几种", () => {
   it("[modulate]=\"null\"：颜色回到白色（写 null 会被折成黑色，那条路被避开）", async () => {
     @Component({
       selector: "t-null-color",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label [modulate]="c()" text="tinted"></Label>`,
     })
     class NullColorComp {
@@ -545,6 +550,7 @@ describe("null 与撤销：Angular 真正递下来的那几种", () => {
   it("[size_flags]=\"null\"：横竖两个一起回到新建时的默认", async () => {
     @Component({
       selector: "t-null-flags",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label [size_flags]="f()"></Label>`,
     })
     class NullFlagsComp {
@@ -579,6 +585,7 @@ describe("null 与撤销：Angular 真正递下来的那几种", () => {
     // findAllNodes 含自身，会先拿到那个 Control。
     @Component({
       selector: "t-null-preset",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<PanelContainer [anchors_preset]="p()"></PanelContainer>`,
     })
     class NullPresetComp {
@@ -598,6 +605,7 @@ describe("null 与撤销：Angular 真正递下来的那几种", () => {
   it("[attr.class]=\"null\"：class 有自己的通道，递来 null 就是清空", async () => {
     @Component({
       selector: "t-null-class",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label [attr.class]="c()" text="x"></Label>`,
     })
     class NullClassComp {
@@ -618,6 +626,7 @@ describe("null 与撤销：Angular 真正递下来的那几种", () => {
   it("[attr.不存在的名字]=\"null\"：静默忽略，不拖坏同一轮里的其它绑定", async () => {
     @Component({
       selector: "t-null-unknown",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label [attr.text]="t()" [attr.nonexistent_xyz]="null"></Label>`,
     })
     class NullUnknownComp {
@@ -636,6 +645,7 @@ describe("null 与撤销：Angular 真正递下来的那几种", () => {
   it("插值里的 null 由 Angular 串成空串，渲染器收不到 null", async () => {
     @Component({
       selector: "t-null-interp",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<Label text="{{ t() }}"></Label>`,
     })
     class NullInterpComp {

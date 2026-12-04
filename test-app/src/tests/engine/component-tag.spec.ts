@@ -110,6 +110,7 @@ describe("自定义组件的标签", () => {
   it("模板里没见过的 PascalCase 标签仍然告警（拼错的类名不能被闭嘴）", async () => {
     @Component({
       selector: "t-host",
+      schemas: [NO_ERRORS_SCHEMA],
       imports: [NgIf],
       template: `<VBoxContiner></VBoxContiner>`,
     })

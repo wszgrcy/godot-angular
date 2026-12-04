@@ -9,7 +9,7 @@
  * Godot 侧它同样占一个兄弟位，不跳过就会出现「`@if` 一开，相邻兄弟选择器静默失配」。
  * 插值 `{{ … }}` 不在考虑范围内：文字一律按 `<Label text="…" />` 写。
  */
-import { Component, provideZonelessChangeDetection, signal, type Type } from "@angular/core";
+import { Component, NO_ERRORS_SCHEMA, provideZonelessChangeDetection, signal, type Type } from "@angular/core";
 import { ComponentFixture, ComponentFixtureAutoDetect, TestBed } from "@angular/core/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { initGodotTestEnvironment, awaitFrames, resetWarnOnce } from "godot-angular/testing";
@@ -102,6 +102,7 @@ describe("@if 增删节点", () => {
   it("新增的节点立刻拿到 class 样式", async () => {
     @Component({
       selector: "sc-if-a",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`.kid { color: rgb(20, 20, 20); font-size: 22px; }`],
       template: `<VBoxContainer>@if (show()) { <Label name="dyn" class="kid">d</Label> }</VBoxContainer>`,
     })
@@ -123,6 +124,7 @@ describe("@if 增删节点", () => {
   it("移除节点不影响留下的兄弟，再开回来样式照样生效", async () => {
     @Component({
       selector: "sc-if-b",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`.keep { color: rgb(30, 30, 30); } .gone { color: rgb(40, 40, 40); }`],
       template: `<VBoxContainer>
         <Label name="keep" class="keep">k</Label>
@@ -150,6 +152,7 @@ describe("@if 增删节点", () => {
   it("祖先 class 变化后，@if 新增的后代按新祖先取样式", async () => {
     @Component({
       selector: "sc-if-c",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`.on .kid { color: rgb(50, 50, 50); } .kid { color: rgb(60, 60, 60); }`],
       template: `<VBoxContainer [class.on]="on()">@if (show()) { <Label name="kid" class="kid">k</Label> }</VBoxContainer>`,
     })
@@ -172,6 +175,7 @@ describe("@if 增删节点", () => {
   it("@if 移除正在悬停的节点：祖先不留在悬停态", async () => {
     @Component({
       selector: "sc-if-d",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [
         `.row { background-color: rgb(255, 255, 255); }`,
         `.row:hover { background-color: rgb(1, 2, 3); }`,
@@ -198,6 +202,7 @@ describe("@if 增删节点", () => {
   it("@if 新增的节点带 :hover 规则时，信号已连上，悬停立刻生效", async () => {
     @Component({
       selector: "sc-if-e",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`.btn:hover { color: rgb(70, 70, 70); }`],
       template: `<VBoxContainer>@if (show()) { <Button name="b" class="btn">b</Button> }</VBoxContainer>`,
     })
@@ -219,6 +224,7 @@ describe("@if 增删节点", () => {
   it("祖先悬停中 @if 加入后代：新节点直接拿到悬停态样式", async () => {
     @Component({
       selector: "sc-if-f",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`.card:hover .title { color: rgb(80, 80, 80); }`],
       template: `<PanelContainer name="card" class="card">@if (show()) { <Label name="t" class="title">t</Label> }</PanelContainer>`,
     })
@@ -245,6 +251,7 @@ describe("结构变化与兄弟组合器", () => {
   it("@if 的锚点不隔断 A + B", async () => {
     @Component({
       selector: "sc-sib-a",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`Label + Button { color: rgb(90, 90, 90); }`],
       template: `<VBoxContainer name="box">
         @if (show()) { <Label name="l">l</Label> }
@@ -271,6 +278,7 @@ describe("结构变化与兄弟组合器", () => {
   it("@if 关掉后相邻兄弟关系随之撤销", async () => {
     @Component({
       selector: "sc-sib-b",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`Label + Button { color: rgb(91, 91, 91); }`],
       template: `<VBoxContainer name="box">
         @if (show()) { <Label name="l">l</Label> }
@@ -293,6 +301,7 @@ describe("结构变化与兄弟组合器", () => {
   it("父节点暴露的三个兄弟访问器只跳过锚点", async () => {
     @Component({
       selector: "sc-sib-g",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<VBoxContainer name="box">
         @if (show()) { <Label name="dyn">d</Label> }
         <Button name="b">b</Button><Label name="l">l</Label>
@@ -325,6 +334,7 @@ describe("结构变化与兄弟组合器", () => {
   it("@for 项之间的锚点不隔断 .item + .item", async () => {
     @Component({
       selector: "sc-sib-d",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`.item + .item { color: rgb(93, 93, 93); }`],
       template: `<VBoxContainer name="list">@for (it of items(); track it) { <Label class="item">{{ it }}</Label> }</VBoxContainer>`,
     })
@@ -344,6 +354,7 @@ describe("结构变化与兄弟组合器", () => {
   it("@for 删除中间项后，相邻关系重算", async () => {
     @Component({
       selector: "sc-sib-e",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`.item + .item { color: rgb(94, 94, 94); }`],
       template: `<VBoxContainer name="list">@for (it of items(); track it) { <Label class="item">{{ it }}</Label> }</VBoxContainer>`,
     })
@@ -367,6 +378,7 @@ describe("结构变化与兄弟组合器", () => {
   it("@for 追加项：新项拿到样式，兄弟关系同步更新", async () => {
     @Component({
       selector: "sc-sib-f",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`.item { color: rgb(95, 95, 95); }`],
       template: `<VBoxContainer name="list">@for (it of items(); track it) { <Label class="item">{{ it }}</Label> }</VBoxContainer>`,
     })
@@ -461,6 +473,7 @@ describe("结构变化后的级联登记", () => {
   it("@if 反复切换不让登记表增长", async () => {
     @Component({
       selector: "sc-life-a",
+      schemas: [NO_ERRORS_SCHEMA],
       template: `<VBoxContainer>@if (show()) { <Label name="x">x</Label> }</VBoxContainer>`,
     })
     class Comp {
@@ -484,6 +497,7 @@ describe("结构变化后的级联登记", () => {
   it("被 @if 摘走的节点不再参与重算", async () => {
     @Component({
       selector: "sc-life-b",
+      schemas: [NO_ERRORS_SCHEMA],
       styles: [`.kid { color: rgb(160, 160, 160); }`],
       template: `<VBoxContainer>@if (show()) { <Label name="x" class="kid">x</Label> }</VBoxContainer>`,
     })

@@ -51,6 +51,7 @@ describe("A. [(xxx)] 语法糖：由组件声明的 @Output() xxxChange 驱动",
   /** 双向绑定的标准形态：组件声明 prop 输入与 xxxChange 输出这一对名字 */
   @Component({
     selector: "t-tw-counter",
+    schemas: [NO_ERRORS_SCHEMA],
     template: `<Button text="+1" (pressed)="bump()"></Button>
       <Label [text]="'v=' + value"></Label>`,
   })

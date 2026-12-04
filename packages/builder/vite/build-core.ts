@@ -323,6 +323,7 @@ async function prepareConfig(
     watch,
     poll,
     logLevel,
+    compilation,
   } = options;
 
   // 引擎只认 .godot/GodotJS 前缀，写到外面时带导出属性的脚本类会让引擎硬崩，
@@ -413,7 +414,7 @@ async function prepareConfig(
       polyfillPlugin({ resRoot: outResRoot, extras }),
       // 入口之间互相 import 时锁到对方的产物文件（必须在 angular 之前，见插件顶部说明）
       entryImportLockPlugin(input, (m) => context.logger.info(m)),
-      ...angularPlugins(tsConfig, fileReplacements, context),
+      ...angularPlugins(tsConfig, fileReplacements, compilation, context),
       // CSS 通道（源码层 styleUrls 守卫 + 全局样式虚拟模块）。数组位置只决定同阶段的先后，
       // 真正的顺序由 enforce 决定（源码层必须抢在 analog 之前）。
       ...cssPlugins({
@@ -479,17 +480,25 @@ async function prepareConfig(
 function angularPlugins(
   tsConfig: string,
   fileReplacements: FileReplacement[] | undefined,
+  compilation: ApplicationOptions["compilation"],
   context: BuilderContext,
 ): Plugin[] {
   return angular({
     tsconfig: tsConfig,
     workspaceRoot: context.workspaceRoot,
-    fastCompile: false,
+    // ngp：Angular 官方编译器的新版本地实现（随插件一起附带的 wasm 包），整程序一次分析。
+    compilation,
+    // 产物里必须有最终的 Ivy 定义，JIT 形态在引擎里没人能补上（构建期也不跑 JIT 编译）。
+    // 显式写死而不是留空：analog 在 Vitest 环境下会把 jit 默认成 true。
+    jit: false,
+    // 模板与类型诊断需要 TypeScript 7 的原生检查器（tsgo/tsrs），本构建链不引入；
+    // 类型检查一律交给 pnpm typecheck 与编辑器（与 analog 2.x 时代的行为一致）。
+    // 注意这只关掉语义/模板类型检查，ngp 的 DOM schema 校验（未知标签、未知属性绑定）仍然会报错。
+    disableTypeChecking: true,
     // fileReplacements 直接交给 analog：它自身有一个 resolveId 版的 replaceFiles 插件，语义与
     // 官方一致。不要改为 vite resolve.alias——alias 比对的是**未解析的说明符**（`./env`），
     // 而 fileReplacements 给出的是文件路径，正则永远不会命中。
     ...(fileReplacements?.length ? { fileReplacements } : {}),
-    experimental: { useAngularCompilationAPI: true },
   });
 }
 
