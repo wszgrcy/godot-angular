@@ -945,10 +945,16 @@ Statements 96.94% / Branches 91.38% / Functions 96.41% / Lines 98.33%。
     会**静默跑旧代码**。别把构建输出 `>/dev/null` 掉再根据结果下结论。
 12. `--check-only` 在引用 autoload 的项目里用不了这类"单独编译一个文件"的坑同理适用于这里：
     任何"只编译目标文件、不带上依赖"的工具，先确认它给不给解析包名说明符。
-13. **构建期 CSS lint 会在 Angular 改写 `:host` 之前检查原文**，于是组件 `styles` 里的
-    `:host { … }` 会收到一行“伪类 ":host" 在 Godot 侧无对应落点，整条选择器已忽略”的**误报**
-    （实测）。运行时 `:host` 是真的能落地（Angular 编译成 `[_nghost-*]` 属性选择器，
-    `css-angular.spec.ts` 里有断言）。要消除误报得让 lint 认得 `:host`，而不是去掉运行时支持。
+13. **构建期 CSS lint 不能直接拿原文交给解析器**：组件样式里的 `:host` 与 Angular 的
+    `%COMP%` 占位符都要到编译期才成形，直接解析会收到两行误报（实测过两种：ngtsc 路径下
+    lint 拿到源码里的 `:host`，报“不支持的伪类”；ngp 路径下 lint 拿到已改写的产物，`%`
+    又被属性选择器拒收）。现做法在 builder 一侧：`css-plugin.ts` 的 `lintComponentCss` 先把
+    `%COMP%` / `%NS%` / `:host` 展开成运行时会解析的形式再 lint，而不是去改解析器——全局样式
+    里没有宿主，`:host` 写在那里仍然是真错误（`lintGlobalCss` 保留这条告警）。运行时
+    `:host` 确实能落地（Angular 编译成 `[_nghost-*]` 属性选择器，`css-angular.spec.ts` 有断言）。
+
+    顺带一个已知缺口（未修）：元素类名校验只看复杂选择器的**第一个** compound，
+    `Button Buton { }` 里后面的 `Buton` 不会报。
 14. **`DOCUMENT` 不需要 provide**（与直觉相反）。它是 `@angular/core` 里一个无 factory 的
     裸 token，浏览器下由 `platformBrowser` 提供（`platform-browser` 的 `provide: DOCUMENT`），
     看起来像“不用 BrowserModule 就必须自己补”的那一类。但本项目的装配链里**没人**
@@ -1117,6 +1123,20 @@ Statements 96.94% / Branches 91.38% / Functions 96.41% / Lines 98.33%。
     （`ɵɵdomElement`/`ɵɵdomElementStart`+`ɵɵdomListener`、`ɵɵconditionalCreate`），跟 ngtsc 的
     `ɵɵelement` 不同。排查“组件没渲染”时，拿旧写法去比对产物会得到错结论。另外 ngp 开头要跑
     一遍整程序分析（`analyzeOptimized`），单文件构建耗时比 ngtsc 长。
+
+24. **ngp 的“文件系统”是编译器侧的 host，不是“通过 Vite 读文件”**。`utils/ngp-host-fs.ts` 的
+    `NgpHostFs`（read/metadata/readLink/canonicalize/readDir）会被递给 wasm 分析器，默认实现
+    就是 `node:fs`；能插进去的只有 `createNgpHostFs(programCode)` 的 `programCode`（把
+    `x.tsrx` 伪装成 `x.tsrx.ts`），对外入口是 `findNgpCompileApi(plugins).registerSourceFormat(...)`。
+    Vite 的 `transform` / 虚拟模块 / 模块图都不在这条路上，所以指望“编译器能从 Vite 拿到文件”
+    而拆掉构建器的产物层插件（polyfill 入口注入、res:// require、全局 CSS 交接位、入口导入锁定）
+    是拆不动的——那些是运行期加载顺序问题，与编译器读文件无关。`augmentHostWithResources` +
+    `stylesheetRegistry`（把组件样式交给 Vite CSS 管道）只存在于 ngtsc 路径，ngp 路径没有。
+
+25. **两个编译后端现在都会对读不到的 `styleUrls` / `templateUrl` 硬失败**（实测：ngp 报
+    `Could not find stylesheet file`，analog 3 的 ngtsc 报 `Unable to locate component resource`）。
+    analog 2.x 时代“静默跳过”不再是事实，构建器的样式守卫现在只多两件事：中文定位与 watch 登记
+    （且 ngp 下它跑到编译之后，styleUrls 分支实际只在 ngtsc 路径生效）。
 
 ---
 

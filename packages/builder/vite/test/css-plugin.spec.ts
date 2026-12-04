@@ -195,6 +195,46 @@ describe("styleUrls 源码层守卫", () => {
     expect(logged.filter((m) => m.includes("Buton")).length).toBe(1);
   });
 
+  /**
+   * ngp（默认编译后端）会把 styleUrls / styles 先编成 `styles: [...]`，本守卫拿到的是
+   * 带 Angular 作用域占位符的产物。占位符里的 `%` 会让属性选择器报“无法识别”，而运行时
+   * 不会（渲染器先替成真实标记）。这里固定的就是“lint 的输入跟运行时一致”。
+   */
+  it("Angular 的作用域占位符不报错，但同一份样式里的真问题照报", async () => {
+    const logged: string[] = [];
+    const plugin = cssSourceGuardPlugin({ log: (m) => logged.push(m) });
+    callConfigResolved(plugin, "/repo");
+    await callTransformAsync(
+      plugin,
+      '@Component({ styles: [".hd[_ngcontent-%COMP%] { color: red }", "[_nghost-%COMP%] { color: red }"] })',
+      "/repo/src/a.ts",
+    );
+    expect(logged.join("\n")).not.toContain("无法识别的属性选择器");
+
+    const withBug: string[] = [];
+    const buggy = cssSourceGuardPlugin({ log: (m) => withBug.push(m) });
+    callConfigResolved(buggy, "/repo");
+    await callTransformAsync(
+      buggy,
+      '@Component({ styles: ["Buton[_ngcontent-%COMP%] { color: red }"] })',
+      "/repo/src/a.ts",
+    );
+    expect(withBug.join("\n")).toContain("Buton");
+  });
+
+  /** `:host` 是 README 明确支持的写法（编译成宿主属性选择器），构建期不能报它 */
+  it("组件样式里的 :host 不报误报", async () => {
+    const logged: string[] = [];
+    const plugin = cssSourceGuardPlugin({ log: (m) => logged.push(m) });
+    callConfigResolved(plugin, "/repo");
+    await callTransformAsync(
+      plugin,
+      '@Component({ styles: [":host { gap: 8px } :host.on { opacity: 0.5 } :host(.off) { opacity: 0.5 }"] })',
+      "/repo/src/a.ts",
+    );
+    expect(logged.join("\n")).not.toContain(":host");
+  });
+
   it("不含 styleUrls 的模块直接返回 null（热路径）", async () => {
     const plugin = cssSourceGuardPlugin();
     expect(await callTransformAsync(plugin, "export class A {}", "/repo/src/a.ts")).toBeNull();
@@ -269,6 +309,18 @@ describe("全局样式表（angular.json 的 styles）", () => {
     const code = api.load(resolved);
     expect(code).toContain("globalThis.__CUJ_GLOBAL_CSS__");
     expect(code).toContain("Button { color: rgb(1, 2, 3) }");
+  });
+
+  /** 全局层没有宿主节点，`:host` 写在全局样式里确实无处可去，这条告警不能跟着组件那边一起掉 */
+  it("全局样式里的 :host 仍报告警", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cuj-global-"));
+    writeFileSync(join(root, "host.css"), ":host { color: red }");
+    const logged: string[] = [];
+    const plugin = cssGlobalStylesPlugin({ globalStyles: [join(root, "host.css")], workspaceRoot: root, log: (m) => logged.push(m) });
+    callConfigResolved(plugin, root);
+    const api = hooks(plugin);
+    await api.buildStart();
+    expect(logged.join("\n")).toContain(":host");
   });
 
   it("scss 走预处理器后再编进产物", async () => {

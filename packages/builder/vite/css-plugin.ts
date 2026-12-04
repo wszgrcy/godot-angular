@@ -34,6 +34,45 @@ export interface CssPluginOptions {
 
 type Logger = (msg: string) => void;
 
+/**
+ * Angular 编译期会往组件样式里写入作用域占位符（`[_ngcontent-%COMP%]`、`[_nghost-%COMP%]`），
+ * 运行时由渲染器先替成真实标记，再交给 CSS 解析器（`core/renderer.ts` 的 `shimStylesContent`）。
+ * 构建期的 lint 拿到的可能是替换前的文本，而占位符里的 `%` 会被属性选择器判成语法错误，
+ * 报出运行时根本不会出现的告警。这里用同一套替换把占位符展开，让 lint 解析的就是运行时会解析的
+ * 文本。两个占位符都只影响选择器/属性名的后缀，对告警内容本身没有影响。
+ */
+const LINT_MARK = "ng-c1";
+
+function withAngularMarkersExpanded(css: string): string {
+  return css.replace(/%COMP%/g, LINT_MARK).replace(/%NS%/g, "");
+}
+
+/**
+ * 组件样式里的 `:host` 同样要到编译期才变成宿主属性选择器（README“支持的样式”一节），
+ * 解析器拿到字面 `:host` 时报的“不支持的伪类”是误报。这里按 Angular 的改写方式展开成同一个
+ * 属性选择器，只看是否能解析，不参与优先级计算。`:host(.on)` 的括号形式拼回 `[…].on`；
+ * `:host-context(…)` 本库不支持，保持原样让它继续走自己的告警。
+ */
+function withHostSelectorExpanded(css: string): string {
+  const host = `[_nghost-${LINT_MARK}]`;
+  return css
+    .replace(/:host\s*\(([^)]*)\)/g, (_all, inner: string) => {
+      const target = inner.trim();
+      return !target ? host : /^[.#[]/.test(target) ? `${host}${target}` : `${host} ${target}`;
+    })
+    .replace(/:host(?![\w-])/g, host);
+}
+
+/** lint 一份组件样式（`styles` / `styleUrls`） */
+function lintComponentCss(css: string): ReturnType<typeof buildRuleSets>["warnings"] {
+  return buildRuleSets(withHostSelectorExpanded(withAngularMarkersExpanded(css))).warnings;
+}
+
+/** lint 一份全局样式：全局层没有宿主，`:host` 写在这里确实无处可去，告警保留 */
+function lintGlobalCss(css: string): ReturnType<typeof buildRuleSets>["warnings"] {
+  return buildRuleSets(withAngularMarkersExpanded(css)).warnings;
+}
+
 async function vitePreprocess(code: string, file: string, config: ResolvedConfig): Promise<string> {
   const { preprocessCSS } = await import("vite");
   return (await preprocessCSS(code, file, config)).code;
@@ -193,7 +232,7 @@ function findProperty(code: string, key: string, from = 0): PropertyHit | null {
 }
 
 /* ------------------------------------------------------------------ *
- * 插件 1：源码层守卫（styleUrls / styleUrl）
+ * 插件 1：样式守卫（styleUrls / styleUrl / 内联 styles 的存在性、可编性与 lint）
  * ------------------------------------------------------------------ */
 
 const PREPROCESSABLE = /\.(scss|sass|less)$/i;
@@ -243,10 +282,14 @@ function collectStringArray(code: string, keys: readonly string[]): string[] {
 }
 
 /**
- * 源码层守卫：`styleUrls` 指向的文件必须存在、必须可以编译，并顺带将组件 CSS 过一遍 lint。
+ * 组件样式守卫：`styleUrls` 指向的文件必须存在、必须可以编译，并把组件 CSS 过一遍 lint。
  *
  * 不改写任何内容（一律返回 null），只负责“应当失败时失败”与“写了等于没写时给出提示”。
  * lint 调用的是纯包中的 `buildRuleSets`，运行时 `Cascade.addCss` 调用的是同一份，两边不会漂移。
+ *
+ * 拿到的是源码还是编译后的代码，取决于编译后端：ngp（默认）的插件也是 `enforce: "pre"` 且排在
+ * 本插件之前，因此这里看到的是 `styleUrls` 已被内联成 `styles` 的产物；ngtsc 的插件不带 enforce，
+ * 本插件跑在它前面，看到的是源码。两条路都要能 lint，所以 styleUrls 分支与内联分支都得留着。
  */
 export function cssSourceGuardPlugin(options: CssPluginOptions = {}): Plugin {
   const log: Logger = options.log ?? (() => {});
@@ -276,7 +319,7 @@ export function cssSourceGuardPlugin(options: CssPluginOptions = {}): Plugin {
         /** 同一次 transform 中同一条告警只报一次（两个组件使用同一份样式很常见） */
         const reported = new Set<string>();
         const lint = (css: string, sourceId: string, where: string): void => {
-          for (const warning of buildRuleSets(css).warnings) {
+          for (const warning of lintComponentCss(css)) {
             // 去重键使用 sourceId 而不是 where：两段内联 styles 碰巧使用同一份样式（sourceId
             // 都是 inline）报一次即可；但两个不同 styleUrls 文件内容相同时必须各报一次，
             // 否则第二个文件的同名告警会被静默吞掉（告警中只有行号，无法区分文件）。
@@ -294,8 +337,8 @@ export function cssSourceGuardPlugin(options: CssPluginOptions = {}): Plugin {
           if (!existsSync(target)) {
             this.error(
               `组件样式文件不存在：styleUrls 中的 "${url}"（相对 ${relativeModule(file, config)}）` +
-                `解析为 ${target}，该文件不存在。Angular 无法读取 styleUrls 时会不输出、不告警地跳过它，` +
-                `本构建将其视为硬错误，不允许其静默进入产物。`,
+                `解析为 ${target}，该文件不存在。两个编译后端自己也会报错（英文文案），本构建先一步给出具体位量，` +
+                `不允许它静默进入产物。`,
             );
           }
 
@@ -375,7 +418,7 @@ export function cssGlobalStylesPlugin(options: CssPluginOptions = {}): Plugin {
           css = await preprocess(css, file, config as ResolvedConfig);
         }
         // 全局样式也过一遍 lint：调用的是与组件同一个 buildRuleSets，“构建期更早发现”两边均分
-        for (const warning of buildRuleSets(css).warnings) {
+        for (const warning of lintGlobalCss(css)) {
           log(`全局样式 ${relativeModule(file, config)}：[${cssCodeLabel(warning.code)}] ${warning.message}`);
         }
         sheets.push(css);
