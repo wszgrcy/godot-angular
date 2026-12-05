@@ -271,7 +271,7 @@ describe("模型 → 节点：适配器只搬运，不清洗不校验", () => {
 describe("节点 → 模型：value$ 与 touched", () => {
   beforeEach(() => initGodotTestEnvironment());
 
-  it("用户改完：模型、value$、touched 三处一起到位", async () => {
+  it("用户改完：模型与 value$ 立即到位，touched 等离开焦点", async () => {
     const fixture = await render(LineEditHost);
     const edit = findAllNodes(fixture.nativeElement, "LineEdit")[0];
     expect(fixture.componentInstance.model().control.touched).toBe(false);
@@ -281,6 +281,11 @@ describe("节点 → 模型：value$ 与 touched", () => {
     await fixture.whenStable();
     expect(fixture.componentInstance.v()).toBe("typed");
     expect(fixture.componentInstance.accessor().value$()).toBe("typed");
+    // 输入还在继续，不该把 touched 标上
+    expect(fixture.componentInstance.model().control.touched).toBe(false);
+
+    edit.emit_signal("focus_exited");
+    await fixture.whenStable();
     expect(fixture.componentInstance.model().control.touched).toBe(true);
   });
 });
@@ -397,7 +402,7 @@ class ReactiveHost {
 describe("响应式表单（selector 的 [formControl] 分支）", () => {
   beforeEach(() => initGodotTestEnvironment());
 
-  it("初值写进节点，用户改动回写 control 并标 touched / dirty", async () => {
+  it("初值写进节点，用户改动回写 control 并标 dirty；touched 要等离开焦点", async () => {
     const fixture = await render(ReactiveHost);
     const edit = findAllNodes(fixture.nativeElement, "LineEdit")[0];
     await fixture.whenStable();
@@ -410,8 +415,12 @@ describe("响应式表单（selector 的 [formControl] 分支）", () => {
     edit.emit_signal("text_changed", "typed");
     await fixture.whenStable();
     expect(ctrl.value).toBe("typed");
-    expect(ctrl.touched).toBe(true);
     expect(ctrl.dirty).toBe(true);
+    expect(ctrl.touched).toBe(false);
+
+    edit.emit_signal("focus_exited");
+    await fixture.whenStable();
+    expect(ctrl.touched).toBe(true);
   });
 
   it("control.disable() / enable() 驱动 setDisabledState", async () => {

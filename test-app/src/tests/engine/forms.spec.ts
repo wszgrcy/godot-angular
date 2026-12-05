@@ -197,3 +197,63 @@ describe("禁用兜底：mouse_filter 的存取", () => {
     expect(Control.MouseFilter.MOUSE_FILTER_IGNORE).toBe(2);
   });
 });
+
+/** 某个信号携带的参数名（决定 host 里 $event 能不能直接当值用） */
+function signalArgNames(cls: string, signalName: string): string[] {
+  for (const entry of ClassDB.class_get_signal_list(cls) as Iterable<any>) {
+    if (String(entry.get("name")) !== signalName) continue;
+    const args = entry.get("args");
+    const names: string[] = [];
+    for (let i = 0, n = Number(args.size?.() ?? args.length ?? 0); i < n; i++) {
+      names.push(String(args.get(i).get("name")));
+    }
+    return names;
+  }
+  return [];
+}
+
+describe("变更信号带不带值（$event 能不能当值用）", () => {
+  it("LineEdit.text_changed 带 new_text，TextEdit.text_changed 不带参数", () => {
+    expect(signalArgNames("LineEdit", "text_changed")).toEqual(["new_text"]);
+    // 无参：把 $event 当值用会推入 undefined，因此 TextEdit 的适配器回读节点 text
+    expect(signalArgNames("TextEdit", "text_changed")).toEqual([]);
+  });
+
+  it("Slider 的松手信号只说“值变过没有”，值仍由 value_changed 提供", () => {
+    expect(signalArgNames("HSlider", "value_changed")).toEqual(["value"]);
+    expect(signalArgNames("HSlider", "drag_ended")).toEqual(["value_changed"]);
+  });
+
+  it("ColorPicker 没有松手信号，引擎给的开关是 deferred_mode", () => {
+    const picker = newNode("ColorPicker");
+    expect(hasSignal(picker, "drag_ended")).toBe(false);
+    expect(signalArgNames("ColorPicker", "color_changed")).toEqual(["color"]);
+    // 开启后拖拽期间不发 color_changed，改为松手时发一次（ColorPicker::_slider_drag_ended）
+    expect(picker.deferred_mode).toBe(false);
+    picker.deferred_mode = true;
+    expect(picker.deferred_mode).toBe(true);
+  });
+});
+
+describe("focus_exited 只在拿得到焦点的控件上有效", () => {
+  it("信号人人都有，focus_mode 才决定它会不会真的发", () => {
+    // ClassDB 都能查到这个信号，接上去不会报错，区别在节点能不能拿到焦点
+    for (const cls of ["HSlider", "SpinBox", "ColorPicker", "HScrollBar"]) {
+      expect(hasSignal(newNode(cls), "focus_exited"), cls).toBe(true);
+    }
+    // 指令里挂 focus_exited 的控件必须能拿到焦点；没列到的控件不该接这个信号
+    const focusModes: [string, number][] = [
+      ["HSlider", Control.FocusMode.FOCUS_ALL],
+      ["LineEdit", Control.FocusMode.FOCUS_ALL],
+      ["TextEdit", Control.FocusMode.FOCUS_ALL],
+      // SpinBox 的焦点在内部的 LineEdit 上，ColorPicker 是容器：自身拿不到焦点
+      ["SpinBox", Control.FocusMode.FOCUS_NONE],
+      ["ColorPicker", Control.FocusMode.FOCUS_NONE],
+      // ScrollBar 默认是 ACCESSIBILITY：不进 Tab 顺序，滚它也不会拿到焦点
+      ["HScrollBar", Control.FocusMode.FOCUS_ACCESSIBILITY],
+    ];
+    for (const [cls, mode] of focusModes) {
+      expect((newNode(cls) as Control).focus_mode, cls).toBe(mode);
+    }
+  });
+});

@@ -6,6 +6,7 @@ import { Color, Control, ItemList, Range } from "godot";
 import {
   GodotColorPickerValueAccessor,
   GodotItemListValueAccessor,
+  GodotLineEditValueAccessor,
   GodotOptionButtonValueAccessor,
   GodotScrollBarValueAccessor,
   GodotSliderValueAccessor,
@@ -33,7 +34,7 @@ async function render<T>(component: any): Promise<any> {
 describe("节点 → 模型：host 里绑的信号对不对", () => {
   beforeEach(() => initGodotTestEnvironment());
 
-  it("TextEdit 走 text_changed", async () => {
+  it("TextEdit 走 text_changed（它是无参信号，值只能从节点回读）", async () => {
     @Component({
       selector: "t-fa-textedit",
       schemas: [NO_ERRORS_SCHEMA],
@@ -46,7 +47,8 @@ describe("节点 → 模型：host 里绑的信号对不对", () => {
     const fixture = await render(C);
     const node = findAllNodes(fixture.nativeElement, "TextEdit")[0];
     node.text = "多行\n内容";
-    node.emit_signal("text_changed", "多行\n内容");
+    // 不发参数：Godot 的 TextEdit.text_changed() 就是无参信号，$event 拿不到值
+    node.emit_signal("text_changed");
     await fixture.whenStable();
     expect(fixture.componentInstance.v()).toBe("多行\n内容");
   });
@@ -209,7 +211,7 @@ class WOption {
 
 /**
  * touched 的时机。用 NgModel 的 control 直接读 touched，不靠样式类。
- * 三个宿主组件形状一致（[ngModel] + (ngModelChange) + standalone），只是控件不同。
+ * 宿主组件形状一致（[ngModel] + (ngModelChange) + standalone），只是控件不同。
  */
 @Component({
   selector: "t-fa-touch-slider",
@@ -243,6 +245,88 @@ class ScrollBarTouch {
   v = signal(0);
   ng = viewChild.required(NgModel);
 }
+
+@Component({
+  selector: "t-fa-touch-lineedit",
+  schemas: [NO_ERRORS_SCHEMA],
+  imports: [FormsModule, GodotLineEditValueAccessor],
+  template: `<LineEdit [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></LineEdit>`,
+})
+class LineEditTouch {
+  v = signal("");
+  ng = viewChild.required(NgModel);
+}
+
+@Component({
+  selector: "t-fa-touch-textedit",
+  schemas: [NO_ERRORS_SCHEMA],
+  imports: [FormsModule, GodotTextEditValueAccessor],
+  template: `<TextEdit [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></TextEdit>`,
+})
+class TextEditTouch {
+  v = signal("");
+  ng = viewChild.required(NgModel);
+}
+
+describe("文本：touched 什么时候标上", () => {
+  beforeEach(() => initGodotTestEnvironment());
+
+  it("LineEdit 逐字符推值不标 touched，回车（text_submitted）标上", async () => {
+    const fixture = await render(LineEditTouch);
+    const node = findAllNodes(fixture.nativeElement, "LineEdit")[0];
+    const ctrl = fixture.componentInstance.ng().control;
+
+    node.text = "a";
+    node.emit_signal("text_changed", "a");
+    await fixture.whenStable();
+    expect(fixture.componentInstance.v()).toBe("a");
+    // 刚敲第一个字符，错误提示不该弹
+    expect(ctrl.touched).toBe(false);
+
+    node.text = "ab";
+    node.emit_signal("text_changed", "ab");
+    await fixture.whenStable();
+    expect(fixture.componentInstance.v()).toBe("ab");
+    expect(ctrl.touched).toBe(false);
+
+    // 回车只标 touched，值仍是逐字符推进来的那一个
+    node.emit_signal("text_submitted", "ab");
+    await fixture.whenStable();
+    expect(fixture.componentInstance.v()).toBe("ab");
+    expect(ctrl.touched).toBe(true);
+  });
+
+  it("LineEdit 没按回车，离开焦点（focus_exited）也能标 touched", async () => {
+    const fixture = await render(LineEditTouch);
+    const node = findAllNodes(fixture.nativeElement, "LineEdit")[0];
+    const ctrl = fixture.componentInstance.ng().control;
+
+    node.text = "abc";
+    node.emit_signal("text_changed", "abc");
+    node.emit_signal("focus_exited");
+    await fixture.whenStable();
+    expect(fixture.componentInstance.v()).toBe("abc");
+    expect(ctrl.touched).toBe(true);
+  });
+
+  it("TextEdit 无松手也无回车提交，touched 只在 focus_exited 标上", async () => {
+    const fixture = await render(TextEditTouch);
+    const node = findAllNodes(fixture.nativeElement, "TextEdit")[0];
+    const ctrl = fixture.componentInstance.ng().control;
+
+    node.text = "第一行\n第二行";
+    node.emit_signal("text_changed");
+    await fixture.whenStable();
+    expect(fixture.componentInstance.v()).toBe("第一行\n第二行");
+    expect(ctrl.touched).toBe(false);
+
+    node.emit_signal("focus_exited");
+    await fixture.whenStable();
+    expect(ctrl.touched).toBe(true);
+    // 回读不会把模型洗掉
+    expect(fixture.componentInstance.v()).toBe("第一行\n第二行");
+  });
+});
 
 describe("Range：touched 什么时候标上", () => {
   beforeEach(() => initGodotTestEnvironment());

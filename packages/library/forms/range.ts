@@ -17,7 +17,8 @@ import { GodotMouseDisabledBase, GodotValueAccessorBase } from "./base";
  *
  * focus_exited 补的是键盘这条路：方向键 / Home / End 改值是引擎在 gui_input 里直接
  * `set_value`，不发 drag_ended，只挂松手信号的话键盘用户永远标不上 touched。离开控件
- * 时补标，与 Angular 内置表单控件在 blur 时标 touched 的约定一致。
+ * 时补标，与 Angular 内置表单控件在 blur 时标 touched 的约定一致（能这么做的前提是
+ * Slider 自身 focus_mode 为 ALL，它会拿到焦点）。
  */
 @Directive({
   selector: `HSlider[ngModel],VSlider[ngModel],HSlider[formControl],VSlider[formControl],HSlider[formControlName],VSlider[formControlName]`,
@@ -49,6 +50,9 @@ export class GodotSliderValueAccessor extends GodotValueAccessorBase<number, Sli
  * 好在它本身就是提交式的：`update_on_text_changed` 默认 false，逐字符输入不发信号，
  * 只在箭头点一下（或按住连发一步）、文本框回车、文本框失焦这几个时机发一次，
  * 因此值与 touched 一并标记即可。
+ *
+ * 不要在这里补 focus_exited：焦点在内部的 LineEdit 上，SpinBox 自己是个 focus_mode 为 NONE
+ * 的容器，那个信号它永远不会发。
  */
 @Directive({
   selector: `SpinBox[ngModel],SpinBox[formControl],SpinBox[formControlName]`,
@@ -78,6 +82,7 @@ export class GodotSpinBoxValueAccessor extends GodotValueAccessorBase<number, Sp
  *
  * ScrollBar 自有信号只有 `scrolling()`（不带参数，滚动过程中连续发），加上继承自 Range 的
  * `value_changed`，没有“松手”信号可挂，因此 touched 只能随值一并标记。
+ * focus_exited 在这里也用不上：ScrollBar 默认 focus_mode 是 ACCESSIBILITY，滚它不会拿到焦点。
  */
 @Directive({
   selector: `HScrollBar[ngModel],VScrollBar[ngModel],HScrollBar[formControl],VScrollBar[formControl],HScrollBar[formControlName],VScrollBar[formControlName]`,
