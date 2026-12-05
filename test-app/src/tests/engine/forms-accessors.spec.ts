@@ -1,7 +1,7 @@
 /// <reference types="vitest" />
-import { Component, NO_ERRORS_SCHEMA, provideZonelessChangeDetection, signal } from "@angular/core";
+import { Component, NO_ERRORS_SCHEMA, provideZonelessChangeDetection, signal, viewChild } from "@angular/core";
 import { ComponentFixtureAutoDetect, TestBed } from "@angular/core/testing";
-import { FormsModule } from "@angular/forms";
+import { FormsModule, NgModel } from "@angular/forms";
 import { Color, Control, ItemList, Range } from "godot";
 import {
   GodotColorPickerValueAccessor,
@@ -51,7 +51,7 @@ describe("节点 → 模型：host 里绑的信号对不对", () => {
     expect(fixture.componentInstance.v()).toBe("多行\n内容");
   });
 
-  it("HSlider 走 value_changed（不能再挂 slider_ended，否则同值推两遍）", async () => {
+  it("HSlider 走 value_changed（drag_ended 递来的是布尔不是值，不能用它推值）", async () => {
     @Component({
       selector: "t-fa-slider",
       schemas: [NO_ERRORS_SCHEMA],
@@ -206,6 +206,103 @@ class WTextEdit {
 class WOption {
   v = signal(-1);
 }
+
+/**
+ * touched 的时机。用 NgModel 的 control 直接读 touched，不靠样式类。
+ * 三个宿主组件形状一致（[ngModel] + (ngModelChange) + standalone），只是控件不同。
+ */
+@Component({
+  selector: "t-fa-touch-slider",
+  schemas: [NO_ERRORS_SCHEMA],
+  imports: [FormsModule, GodotSliderValueAccessor],
+  template: `<HSlider [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></HSlider>`,
+})
+class SliderTouch {
+  v = signal(0);
+  ng = viewChild.required(NgModel);
+}
+
+@Component({
+  selector: "t-fa-touch-spinbox",
+  schemas: [NO_ERRORS_SCHEMA],
+  imports: [FormsModule, GodotSpinBoxValueAccessor],
+  template: `<SpinBox [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></SpinBox>`,
+})
+class SpinBoxTouch {
+  v = signal(0);
+  ng = viewChild.required(NgModel);
+}
+
+@Component({
+  selector: "t-fa-touch-scrollbar",
+  schemas: [NO_ERRORS_SCHEMA],
+  imports: [FormsModule, GodotScrollBarValueAccessor],
+  template: `<HScrollBar [ngModel]="v()" (ngModelChange)="v.set($event)" [ngModelOptions]="{ standalone: true }"></HScrollBar>`,
+})
+class ScrollBarTouch {
+  v = signal(0);
+  ng = viewChild.required(NgModel);
+}
+
+describe("Range：touched 什么时候标上", () => {
+  beforeEach(() => initGodotTestEnvironment());
+
+  it("HSlider 拖拽中只推值，松手（drag_ended）才标 touched", async () => {
+    const fixture = await render(SliderTouch);
+    const node = findAllNodes(fixture.nativeElement, "HSlider")[0];
+    const ctrl = fixture.componentInstance.ng().control;
+    expect(ctrl.touched).toBe(false);
+
+    node.value = 30;
+    node.emit_signal("value_changed", 30);
+    await fixture.whenStable();
+    expect(fixture.componentInstance.v()).toBe(30);
+    // 手还没抬，不能把 touched 标上（否则未通过的校验会提前弹出）
+    expect(ctrl.touched).toBe(false);
+
+    node.emit_signal("drag_ended", true);
+    await fixture.whenStable();
+    expect(ctrl.touched).toBe(true);
+    // drag_ended 的 $event 是“期间值变过没有”的布尔，模型里仍是拖拽中推入的 30
+    expect(fixture.componentInstance.v()).toBe(30);
+  });
+
+  it("HSlider 键盘改值不发 drag_ended，靠 focus_exited 补标 touched", async () => {
+    const fixture = await render(SliderTouch);
+    const node = findAllNodes(fixture.nativeElement, "HSlider")[0];
+    const ctrl = fixture.componentInstance.ng().control;
+
+    // 方向键改值在引擎里是直接 set_value，只会发 value_changed，没有松手信号
+    node.value = 45;
+    node.emit_signal("value_changed", 45);
+    await fixture.whenStable();
+    expect(fixture.componentInstance.v()).toBe(45);
+    expect(ctrl.touched).toBe(false);
+
+    node.emit_signal("focus_exited");
+    await fixture.whenStable();
+    expect(ctrl.touched).toBe(true);
+  });
+
+  /** SpinBox / ScrollBar 在 Godot 4.7 没有松手信号，touched 只能随值一并标上 */
+  const commitTogether: [string, any][] = [
+    ["SpinBox", SpinBoxTouch],
+    ["HScrollBar", ScrollBarTouch],
+  ];
+  for (const [tag, Comp] of commitTogether) {
+    it(`${tag} 没有松手信号：value_changed 同时推值与标 touched`, async () => {
+      const fixture = await render(Comp);
+      const node = findAllNodes(fixture.nativeElement, tag)[0] as Range;
+      const ctrl = fixture.componentInstance.ng().control;
+
+      node.value = 12;
+      node.emit_signal("value_changed", 12);
+      await fixture.whenStable();
+      expect(fixture.componentInstance.v()).toBe(12);
+      expect(ctrl.touched).toBe(true);
+    });
+  }
+});
 
 describe("模型 → 节点：writeValue 写的属性对不对", () => {
   beforeEach(() => initGodotTestEnvironment());

@@ -46,7 +46,7 @@ export class GodotControlBase<T = unknown> implements ControlValueAccessor {
     this.#touched = fn;
   }
 
-  /** 值发生变化：推给 Forms，并更新 `value$`。`setValue` 传 false 时只推送不记录 */
+  /** 值发生变化：推给 Forms，并更新 `value$`。`setValue` 传 false 时只推送不记录。不负责 touched */
   valueChange(value: T, setValue = true): void {
     this.emitValue?.(value);
     if (setValue) this.value$.set(value);
@@ -57,7 +57,12 @@ export class GodotControlBase<T = unknown> implements ControlValueAccessor {
     this.#touched?.();
   }
 
-  /** 用户完成修改：值与 touched 一并处理。控件的变更信号通常应使用本方法 */
+  /**
+   * 用户完成修改：值与 touched 一并处理。适用于“发出信号就等于用户改完了”的控件
+   *（LineEdit / SpinBox / OptionButton …）。需要按住拖动的 Slider 不是：它的
+   * `value_changed` 在拖拽途中连续发，值要持续推、touched 只能等松手，两个信号分开接
+   *（见 range.ts）。
+   */
   valueAndTouchedChange(value: T, setValue = true): void {
     this.valueChange(value, setValue);
     this.touchedChange();
