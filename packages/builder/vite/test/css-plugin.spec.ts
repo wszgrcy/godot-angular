@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -171,6 +171,72 @@ describe("styleUrls 源码层守卫", () => {
     expect(logged.join("\n")).toContain("Buton");
   });
 
+  it("预处理器读到的 partial 也登记为 watch", async () => {
+    const root = workspace();
+    writeFileSync(join(root, "nest.scss"), '@use "./partial";\n');
+    writeFileSync(join(root, "_partial.scss"), "Button { color: red }");
+    const plugin = cssSourceGuardPlugin({
+      preprocessCss: async () => ({
+        code: "Button { color: red }",
+        deps: [join(root, "_partial.scss")],
+      }),
+    });
+    callConfigResolved(plugin, root);
+    const { ctx, watched } = makeCtx();
+    const hook = handlerOf<Transform>(plugin.transform);
+    await hook.call(ctx, '@Component({ styleUrls: ["./nest.scss"] })', join(root, "comp.ts"));
+    expect(watched).toContain(join(root, "nest.scss"));
+    expect(watched).toContain(join(root, "_partial.scss"));
+  });
+
+  /**
+   * watch 下只盯住 styleUrls 那个文件开不了：scss 的内容由 `@use` 链决定，而链上的 partial
+   * 不会单独触发重建。只靠 mtime 也不够，所以指纹覆盖样式自身与全部依赖。
+   */
+  it("partial 变了会重新 lint，没变则不重复报", async () => {
+    const root = workspace();
+    const partial = join(root, "_partial.scss");
+    writeFileSync(join(root, "nest.scss"), '@use "./partial";\n');
+    writeFileSync(partial, "Button { color: red }");
+
+    let processed = "Button { color: red }";
+    const logged: string[] = [];
+    const plugin = cssSourceGuardPlugin({
+      log: (m) => logged.push(m),
+      preprocessCss: async () => ({ code: processed, deps: [partial] }),
+    });
+    callConfigResolved(plugin, root);
+    const hook = handlerOf<Transform>(plugin.transform);
+    const source = '@Component({ styleUrls: ["./nest.scss"] })';
+
+    await hook.call(makeCtx().ctx, source, join(root, "comp.ts"));
+    expect(logged.join("\n")).not.toContain("Buton");
+
+    // 只改 partial，组件文件与它引用的 nest.scss 一字未动
+    processed = "Buton { color: red }";
+    const later = new Date(Date.now() + 5000);
+    utimesSync(partial, later, later);
+    await hook.call(makeCtx().ctx, source, join(root, "comp.ts"));
+    expect(logged.join("\n")).toContain("Buton");
+
+    // 再跑一轮，什么都没改：同一条告警不能刷第二遍
+    await hook.call(makeCtx().ctx, source, join(root, "comp.ts"));
+    expect(logged.filter((m) => m.includes("Buton"))).toHaveLength(1);
+  });
+
+  it("styleUrls 同一份样式被两个组件引用时只 lint 一次", async () => {
+    const root = workspace();
+    writeFileSync(join(root, "bad.css"), "Lable { color: red }");
+    const logged: string[] = [];
+    const plugin = cssSourceGuardPlugin({ log: (m) => logged.push(m) });
+    callConfigResolved(plugin, root);
+    const hook = handlerOf<Transform>(plugin.transform);
+    const source = '@Component({ styleUrls: ["./bad.css"] })';
+    await hook.call(makeCtx().ctx, source, join(root, "a.ts"));
+    await hook.call(makeCtx().ctx, source, join(root, "b.ts"));
+    expect(logged.filter((m) => m.includes("Lable"))).toHaveLength(1);
+  });
+
   it("干净的样式不产生任何 lint 输出", async () => {
     const logged: string[] = [];
     const plugin = cssSourceGuardPlugin({ log: (m) => logged.push(m) });
@@ -274,9 +340,10 @@ describe("styleUrls 源码层守卫", () => {
 
 describe("全局样式表（angular.json 的 styles）", () => {
   function hooks(plugin: Plugin) {
-    const { ctx } = makeCtx();
+    const { ctx, watched } = makeCtx();
     return {
       ctx,
+      watched,
       resolveId: (id: string) =>
         handlerOf<(this: object, id: string) => string>(plugin.resolveId).call(ctx, id),
       buildStart: () =>
@@ -335,6 +402,24 @@ describe("全局样式表（angular.json 的 styles）", () => {
     const api = hooks(plugin);
     await api.buildStart();
     expect(api.load(api.resolveId(GLOBAL_CSS_VIRTUAL))).toContain("Button.big");
+  });
+
+  /** 与组件那边同理：改了 `@use` 进来的 partial 必须重建，否则产物里始终是旧的全局 CSS */
+  it("全局样式的 scss 依赖也登记为 watch", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cuj-global-"));
+    writeFileSync(join(root, "global.scss"), '@use "./partial";\n');
+    const partial = join(root, "_partial.scss");
+    writeFileSync(partial, "Button { color: red }");
+    const plugin = cssGlobalStylesPlugin({
+      globalStyles: ["global.scss"],
+      workspaceRoot: root,
+      preprocessCss: async () => ({ code: "Button { color: red }", deps: [partial] }),
+    });
+    callConfigResolved(plugin, root);
+    const api = hooks(plugin);
+    await api.buildStart();
+    expect(api.watched).toContain(join(root, "global.scss"));
+    expect(api.watched).toContain(partial);
   });
 
   it("配了不存在的文件 → 构建失败", async () => {

@@ -26,11 +26,27 @@ export interface CssPluginOptions {
    * 与 analog 调用的是同一个函数、使用同一份 `css.preprocessorOptions`，因此不会出现
    * “本插件报错而构建其实可以通过”的假阳性。
    *
+   * 返回值除展开后的 CSS 外还带 `deps`：预处理器实际读到的其它文件（scss 的 `@use` / `@import`）。
+   * 这些文件必须一并登记为 watch，否则改了 partial 不会触发重建。只返回字符串表示没有依赖。
+   *
    * 保留这个入口是为了可测：单测中无法构造出一份真实的 ResolvedConfig（vite 的 preprocessCSS
    * 会去读取 config 上一堆内部字段），而“语法错误的 scss 必须硬失败”这条需要能够固定。
    */
-  preprocessCss?: (code: string, file: string, config: ResolvedConfig) => Promise<string>;
+  preprocessCss?: (
+    code: string,
+    file: string,
+    config: ResolvedConfig,
+  ) => Promise<string | PreprocessedStylesheet>;
 }
+
+/** 预处理的产物：展开后的 CSS，以及预处理器读到的其它文件（绝对路径） */
+export interface PreprocessedStylesheet {
+  code: string;
+  deps?: string[];
+}
+
+/** 归一化后的预处理结果：`deps` 补齐为空数组，调用方不再判空 */
+type NormalizedStylesheet = { code: string; deps: string[] };
 
 type Logger = (msg: string) => void;
 
@@ -73,9 +89,43 @@ function lintGlobalCss(css: string): ReturnType<typeof buildRuleSets>["warnings"
   return buildRuleSets(withAngularMarkersExpanded(css)).warnings;
 }
 
-async function vitePreprocess(code: string, file: string, config: ResolvedConfig): Promise<string> {
+async function vitePreprocess(
+  code: string,
+  file: string,
+  config: ResolvedConfig,
+): Promise<PreprocessedStylesheet> {
   const { preprocessCSS } = await import("vite");
-  return (await preprocessCSS(code, file, config)).code;
+  const result = await preprocessCSS(code, file, config);
+  // vite 的 `deps` 是 Set，内容就是 sass 报回来的 loadedUrls
+  return { code: result.code, deps: result.deps ? [...result.deps] : [] };
+}
+
+/** 允许只返回字符串的预处理器实现（单测就是这么写的） */
+async function runPreprocessor(
+  preprocess: NonNullable<CssPluginOptions["preprocessCss"]>,
+  code: string,
+  file: string,
+  config: ResolvedConfig,
+): Promise<NormalizedStylesheet> {
+  const out = await preprocess(code, file, config);
+  return typeof out === "string" ? { code: out, deps: [] } : { code: out.code, deps: out.deps ?? [] };
+}
+
+/**
+ * 一组文件的内容指纹。mtime 之外还带 size：同一毫秒内连续写入（脚本批量生成、复制粘贴）
+ * 时 mtime 可能相同，size 能补上这一刀。文件读不到（被删）记为 missing，与读到过必然不同。
+ */
+function contentStamp(files: string[]): string {
+  return files
+    .map((file) => {
+      try {
+        const stats = statSync(file);
+        return `${file}:${stats.mtimeMs}:${stats.size}`;
+      } catch {
+        return `${file}:missing`;
+      }
+    })
+    .join(";");
 }
 
 /* ------------------------------------------------------------------ *
@@ -288,17 +338,20 @@ function collectStringArray(code: string, keys: readonly string[]): string[] {
  * lint 调用的是纯包中的 `buildRuleSets`，运行时 `Cascade.addCss` 调用的是同一份，两边不会漂移。
  *
  * 拿到的是源码还是编译后的代码，取决于编译后端：ngp（默认）的插件也是 `enforce: "pre"` 且排在
- * 本插件之前，因此这里看到的是 `styleUrls` 已被内联成 `styles` 的产物；ngtsc 的插件不带 enforce，
- * 本插件跑在它前面，看到的是源码。两条路都要能 lint，所以 styleUrls 分支与内联分支都得留着。
+ * 本插件之前，因此这里看到的是 `styleUrls` 已被内联成 `styles` 的产物（文件内容已经在内存里，
+ * 不需要再读盘）；ngtsc 的插件不带 enforce，本插件跑在它前面，看到的是源码。两条路都要能 lint，
+ * 所以 styleUrls 分支与内联分支都得留着：styleUrls 分支只在 ngtsc 路径命中。
  */
 export function cssSourceGuardPlugin(options: CssPluginOptions = {}): Plugin {
   const log: Logger = options.log ?? (() => {});
   const preprocess = options.preprocessCss ?? vitePreprocess;
   let config: ResolvedConfig | undefined;
-  /** 已校验过的文件 → mtime，watch 时同一个文件不重复经过预处理器 */
-  const checked = new Map<string, number>();
-  /** 已 lint 过的文件 → mtime，同上（lint 比预处理器便宜，但重复报告同样会刷屏） */
-  const linted = new Map<string, number>();
+  /**
+   * 已校验过的样式文件 → 内容指纹与预处理器读到的依赖。watch 时同一份样式不重复预处理与
+   * lint（重复告警会刷屏）。指纹要覆盖依赖：scss 的 `@use` 链里改了 partial，lint 的输入
+   * 就变了，只看被引用文件自己的 mtime 会一直判定“没变”而跳过重跑。
+   */
+  const checked = new Map<string, { stamp: string; deps: string[] }>();
 
   return {
     name: "godot-angular-css-source-guard",
@@ -332,39 +385,42 @@ export function cssSourceGuardPlugin(options: CssPluginOptions = {}): Plugin {
 
         for (const url of urls) {
           const target = isAbsolute(url) ? url : resolve(dirname(file), url);
-          // watch：修改被引用的样式也需要重跑（analog 的 serve HMR 逻辑在 build/watch 下不生效）
+          // 改被引用的样式也得重跑本组件：这一分支只在 ngtsc 路径命中（ngp 拿不到 styleUrls），
+          // 而下面的 lint 跳过判定就是靠这些 watch 拉回来的
           this.addWatchFile(target);
           if (!existsSync(target)) {
             this.error(
               `组件样式文件不存在：styleUrls 中的 "${url}"（相对 ${relativeModule(file, config)}）` +
-                `解析为 ${target}，该文件不存在。两个编译后端自己也会报错（英文文案），本构建先一步给出具体位量，` +
-                `不允许它静默进入产物。`,
+                `解析为 ${target}，该文件不存在。不允许它静默进入产物；两个编译后端自己也会报错（英文文案），` +
+                `本条给出中文定位。`,
             );
           }
 
-          const mtime = statSync(target).mtimeMs;
-          const raw = readFileSync(target, "utf8");
-          if (!PREPROCESSABLE.test(target)) {
-            if (linted.get(target) !== mtime) {
-              lint(raw, target, `styleUrls ${url}`);
-              linted.set(target, mtime);
-            }
-            continue;
-          }
+          const previous = checked.get(target);
+          // 已知依赖本轮继续登记：就算判定内容未变而跳过，watch 也得留住它们
+          const knownDeps = previous?.deps ?? [];
+          for (const dep of knownDeps) this.addWatchFile(dep);
+          if (previous && previous.stamp === contentStamp([target, ...knownDeps])) continue;
 
-          if (checked.get(target) === mtime) continue;
-          try {
-            // lint 的对象是**预处理后**的 CSS：scss 嵌套在原文中选择器是缩进，解析器无法识别
-            const processed = await preprocess(raw, target, config as ResolvedConfig);
-            if (linted.get(target) !== mtime) {
-              lint(processed, target, `styleUrls ${url}`);
-              linted.set(target, mtime);
+          const raw = readFileSync(target, "utf8");
+          let css = raw;
+          let deps: string[] = [];
+          if (PREPROCESSABLE.test(target)) {
+            try {
+              // lint 的对象是**预处理后**的 CSS：scss 嵌套在原文中选择器是缩进，解析器无法识别
+              const out = await runPreprocessor(preprocess, raw, target, config as ResolvedConfig);
+              css = out.code;
+              deps = out.deps;
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              this.error(`组件样式预处理失败：${target}\n${message}`);
             }
-            checked.set(target, mtime);
-          } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            this.error(`组件样式预处理失败：${target}\n${message}`);
+            // 预处理器读到的 partial 一并 watch：只 watch styleUrls 那个入口文件时，改 partial
+            // 不会让模块失效，watch 下产物里的 CSS 会一直停在旧内容
+            for (const dep of deps) this.addWatchFile(dep);
           }
+          lint(css, target, `styleUrls ${url}`);
+          checked.set(target, { stamp: contentStamp([target, ...deps]), deps });
         }
 
         // 内联 styles：源码字面量，没有预处理（inlineStyleLanguage 默认 css）
@@ -415,7 +471,11 @@ export function cssGlobalStylesPlugin(options: CssPluginOptions = {}): Plugin {
         }
         let css = readFileSync(file, "utf8");
         if (PREPROCESSABLE.test(file)) {
-          css = await preprocess(css, file, config as ResolvedConfig);
+          const out = await runPreprocessor(preprocess, css, file, config as ResolvedConfig);
+          css = out.code;
+          // 预处理器读到的 partial（`@use` / `@import` 链）必须一并 watch：只 watch 入口这张表时，
+          // 改 partial 不会重跑 buildStart，产物里的全局 CSS 会一直停在旧内容
+          for (const dep of out.deps) this.addWatchFile(dep);
         }
         // 全局样式也过一遍 lint：调用的是与组件同一个 buildRuleSets，“构建期更早发现”两边均分
         for (const warning of lintGlobalCss(css)) {

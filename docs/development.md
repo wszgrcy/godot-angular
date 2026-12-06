@@ -955,6 +955,11 @@ Statements 96.94% / Branches 91.38% / Functions 96.41% / Lines 98.33%。
 
     顺带一个已知缺口（未修）：元素类名校验只看复杂选择器的**第一个** compound，
     `Button Buton { }` 里后面的 `Buton` 不会报。
+
+    **预处理器读到的 partial 必须一起 watch**。`vite.preprocessCSS` 的返回值里有 `deps`（Set，
+    sass 实际读到的文件），只 `addWatchFile` 样式表自身时，改 `@use` 链上的 partial 不会重跑，
+    watch 下产物里的 CSS 会一直停在旧内容（实测：改 root 外的 partial 30s 不重建）。lint 的跳过
+    判定同理：内容指纹得盖上样式自身与全部依赖的 mtime，只看样式自身会让新告警永远出不来。
 14. **`DOCUMENT` 不需要 provide**（与直觉相反）。它是 `@angular/core` 里一个无 factory 的
     裸 token，浏览器下由 `platformBrowser` 提供（`platform-browser` 的 `provide: DOCUMENT`），
     看起来像“不用 BrowserModule 就必须自己补”的那一类。但本项目的装配链里**没人**
@@ -1133,10 +1138,19 @@ Statements 96.94% / Branches 91.38% / Functions 96.41% / Lines 98.33%。
     是拆不动的——那些是运行期加载顺序问题，与编译器读文件无关。`augmentHostWithResources` +
     `stylesheetRegistry`（把组件样式交给 Vite CSS 管道）只存在于 ngtsc 路径，ngp 路径没有。
 
+    把“能不能喂内存内容”拆开记（均在 @analogjs/vite-plugin-angular@3.0.1 源码对账）：组件源
+    代码能（`transform` 拿到的 code 与分析器现值不同就 `updateFileContent` 覆盖）；组件样式也
+    能，且已经接了 Vite 的 CSS 链（预处理后的结果覆盖 `styles` / `stylesFromUrls`，预处理器读到
+    的文件一并 watch），所以 ngp 下样式内容已经在内存里，构建器不必再读盘。**只有模板喂不进去**：
+    分析器给的文件元数据里只有 `templateUrl.resolvedPath`，没有模板文本字段，analog 能做的只有
+    `addWatchFile`；wasm 分析器无条件经 `NgpHostFs.read` 读盘（TS/HTML/CSS/JSON 全都过这个函数），
+    管道在，但往外只开了 `registerSourceFormat` 一个口子，改它得改依赖或向上游提需求。
+
 25. **两个编译后端现在都会对读不到的 `styleUrls` / `templateUrl` 硬失败**（实测：ngp 报
     `Could not find stylesheet file`，analog 3 的 ngtsc 报 `Unable to locate component resource`）。
     analog 2.x 时代“静默跳过”不再是事实，构建器的样式守卫现在只多两件事：中文定位与 watch 登记
-    （且 ngp 下它跑到编译之后，styleUrls 分支实际只在 ngtsc 路径生效）。
+    （且 ngp 下它跑到编译之后，styleUrls 分支实际只在 ngtsc 路径生效）。去掉那条盘上读取不会丢
+    lint：实测 ngp 下引一个外部 `.css`，里面的错误类名仍被报出来（内容已被内联成 `styles`）。
 
 ---
 
