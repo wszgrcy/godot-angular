@@ -17,7 +17,7 @@ env:
   # 换引擎就改这里，并把 bin/<平台>-<运行时>/ 下的二进制一并覆盖。
   # GodotJS 1.4.6 起运行时从独立 V8（资产名后缀 v8）换成了内嵌 Node.js（后缀 node）。
   GODOTJS_REPO: wszgrcy/GodotJS
-  GODOTJS_TAG: 1.4.6
+  GODOTJS_TAG: 1.4.7
   GODOT_VERSION: 4.7.2
   GODOT_RUNTIME: node
 

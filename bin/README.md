@@ -25,9 +25,10 @@ bin/
 
 1. **脚本类产物（`.mjs`）能被引擎加载并实例化**。本项目构建产物是原生 ESM 的 `.mjs`，
    产物按约定写到 `res://.godot/GodotJS/` 下。这条不过关时轻则脚本报“找不到模块”，
-   重则实例化时崩进程。另外注意：GodotJS 1.4.6 起动态 `import()` 不再把默认导出登记成
-   脚本类，要先让引擎把这个文件当 Script 资源加载一次（`ResourceLoader.load` / 场景挂载），
-   登记才发生；上游用例就是这么写的。
+   重则实例化时崩进程。另外注意一个只在 1.4.6 上存在的坑：那一版把 ES 模块交给 Node
+   加载器后丢了「求值完成就把默认导出登记成脚本类」这一步，`import` 进来的类直接 `new`
+   会报 `unexpected 'new.target'`，需要先 `ResourceLoader.load` 一次当 workaround；
+   1.4.7 起已修复，`import` 后直接 `new` 与 1.4.5 行为一致。
 2. **带 ICU 语言数据**。node 运行时把它编进了 Node 库，release 包不再附 `icudtl.dat`，
    见下一节。
 
