@@ -7,7 +7,8 @@
 #   GODOTJS_TAG      release 标签；本项目要对齐的那一个只写在
 #                    .github/workflows/publish.yml 的 env 里，本地临时指定即可覆盖
 #   GODOT_VERSION    资产名里的 Godot 版本，例如 4.7.2
-#   GODOT_RUNTIME    运行时：v8 / qjs-ng
+#   GODOT_RUNTIME    运行时，决定资产名后缀与放置目录 bin/<平台>-<运行时>/：
+#                    node（GodotJS 1.4.6 起，内嵌 Node.js）；v8（1.4.5 及之前的独立 V8）
 #
 # 用法：
 #   tools/ci/install-godotjs.sh [linux|windows]     # 不给参数按当前系统推断
@@ -60,15 +61,19 @@ else
 fi
 
 # zip 里不带目录，解到 bin/<平台>-<运行时>/ 下才和 BIN_TABLE 一致。
-# 除了可执行文件，zip 里还有一份 icudtl.dat（Intl.* 与 Unicode 正则要用），
-# 引擎启动时按「可执行文件旁边」找它，所以必须和解出来的二进制放在同一目录。
 mkdir -p "$bin_dir"
 unzip -q -o "$zip" -d "$bin_dir"
 chmod +x "$bin_dir/$exe"
 
-# 缺 icudtl.dat 不会报错退出，而是 Intl.* 抛 "Icu error"、Date.prototype.toLocale* 与
-# Intl.Segmenter 直接终止进程，症状离根因很远，在这里就挡住。
-if [ ! -f "$bin_dir/icudtl.dat" ]; then
+# ICU 数据怎么带，两套运行时不一样：
+# - v8（GodotJS 1.4.5 及之前）：zip 里附一份 icudtl.dat，引擎启动时按「可执行文件旁边」
+#   找它。缺了不会报错退出，而是 Intl.* 抛 "Icu error"、Date.prototype.toLocale* 与
+#   Intl.Segmenter 直接终止进程，症状离根因很远，在这里就挡住。
+# - node（GodotJS 1.4.6 起）：ICU 编在 Node 库里，release 包不带这个文件。
+#   1.4.6 实测：旁边没有 icudtl.dat 时 Intl.Collator / NumberFormat / Segmenter 与
+#   Date.prototype.toLocaleDateString 全部正常。目录里残留旧版落下的 icudtl.dat 无害，
+#   引擎不读它。
+if [ "$GODOT_RUNTIME" != "node" ] && [ ! -f "$bin_dir/icudtl.dat" ]; then
   echo "[godotjs] 解包后没找到 $bin_dir/icudtl.dat：这个 release 包没带 ICU 数据，" >&2
   echo "[godotjs] 引擎里的 Intl.* 与 Date.prototype.toLocale* 会坏掉（后者直接崩进程）。" >&2
   exit 1

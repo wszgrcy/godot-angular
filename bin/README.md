@@ -7,45 +7,46 @@
 漏改一处就把下一个人带偏（本项目真出过事——校验值没跟着升级改，照着核对的人把对的
 引擎当成放错的换掉了）。要装哪一份看配置里写死的那一个地方：CI 与本地下载都读
 `.github/workflows/publish.yml` 的 `GODOTJS_TAG`，`tools/ci/install-godotjs.sh` 用它拼资产名，
-版本号不在别处重复。资产名形如 `linux-editor-<Godot 版本>-v8.zip`，本项目要 Godot 4.7.2 那批。
+版本号不在别处重复。资产名形如 `linux-editor-<Godot 版本>-<运行时>.zip`：GodotJS 1.4.6 起
+运行时从独立 V8 换成了内嵌 Node.js，后缀也从 `v8` 变成了 `node`。本项目要 Godot 4.7.2 那批。
 
 目录名只区分平台与运行时，**不带引擎版本号**，换引擎时直接覆盖同一个文件。
 
 ```
 bin/
-├── linux-v8/
-│   ├── godot.linuxbsd.editor.x86_64
-│   └── icudtl.dat
-└── windows-v8/
+├── linux-node/
+│   └── godot.linuxbsd.editor.x86_64
+└── windows-node/
     ├── godot.windows.editor.x86_64.exe
-    ├── godot.windows.editor.x86_64.console.exe
-    └── icudtl.dat
+    └── godot.windows.editor.x86_64.console.exe
 ```
 
 ## 引擎必须满足的两条能力（不提版本号）
 
-1. **能把 `.ts` 源路径映射到 `.mjs` 产物**。本项目构建产物是原生 ESM 的 `.mjs`，脚本类
-   产物也只有 `.mjs`。映射不生效时类能注册上，但 `new` 会让引擎 FATAL 崩进程。
-2. **带 ICU 数据（随包发 `icudtl.dat`）**，见下一节。
+1. **脚本类产物（`.mjs`）能被引擎加载并实例化**。本项目构建产物是原生 ESM 的 `.mjs`，
+   产物按约定写到 `res://.godot/GodotJS/` 下。这条不过关时轻则脚本报“找不到模块”，
+   重则实例化时崩进程。另外注意：GodotJS 1.4.6 起动态 `import()` 不再把默认导出登记成
+   脚本类，要先让引擎把这个文件当 Script 资源加载一次（`ResourceLoader.load` / 场景挂载），
+   登记才发生；上游用例就是这么写的。
+2. **带 ICU 语言数据**。node 运行时把它编进了 Node 库，release 包不再附 `icudtl.dat`，
+   见下一节。
 
-## icudtl.dat 必须跟二进制放在一起
+## ICU 数据：node 运行时已内置（1.4.5 及之前的 v8 批次才要 `icudtl.dat`）
 
-release 包里带一份 `icudtl.dat`（V8 的 ICU 语言资源，约 10 MB），解压后天然就在
-可执行文件旁边，**别删也别挪**。引擎按这个顺序找它：项目设置
-`GodotJS/runtime/intl/icu_data_path` > 环境变量 `GODOTJS_ICU_DATA` > 可执行文件旁边 >
-`res://icudtl.dat`。
+GodotJS 1.4.6 起的 node 运行时把 ICU 编进了链接的 Node 静态库：release 包里没有
+`icudtl.dat`，引擎也不读它。1.4.6 实测：二进制旁边没有这个文件时 `Intl.Collator` /
+`NumberFormat` / `Segmenter` 与 `Date.prototype.toLocaleDateString` 全部正常。
+想知道手上这份 Intl 通不通，直接在引擎里跑一句 `new Intl.NumberFormat("en-US").format(1234)`，
+能出 `1,234` 就是通的（node 运行时的启动日志里没有 ICU 相关行）。
 
-少了它不会安静降级，而是坏得很难看懂：
-
-- `Intl.Collator` / `NumberFormat` / `PluralRules` 抛 `Internal error. Icu error.`
-- `Date.prototype.toLocaleDateString`、`Intl.Segmenter` **直接终止进程**（V8 当成内存耗尽）
-- 启动日志里有一条 `ICU data not loaded from ...` 的 WARNING，那是唯一说清根因的一行
-
-`\p{...}` Unicode 属性正则**不需要**这个文件（用的是 V8 编译进去的字符属性表），
-所以只有 `Intl.*` 与 `toLocale*` 这条路会受影响。
-
-导出构建时同样要把 `icudtl.dat` 带到可执行文件旁边（或打进 pck 走 `res://icudtl.dat`，
-Android 只能这么带）。
+旧的历史包袱（只在换回 1.4.5 及之前的 v8 引擎时才用得上）：那批 release 包附一份
+`icudtl.dat`（V8 的 ICU 语言资源，约 10 MB），引擎按“项目设置 `GodotJS/runtime/intl/icu_data_path`
+> 环境变量 `GODOTJS_ICU_DATA` > 可执行文件旁边 > `res://icudtl.dat`”找它；缺了不报错退出，
+而是 `Intl.Collator` / `NumberFormat` / `PluralRules` 抛 `Internal error. Icu error.`，
+`Date.prototype.toLocaleDateString` 与 `Intl.Segmenter` 直接终止进程；启动日志里
+`ICU data not loaded from ...` 的 WARNING 是唯一说清根因的一行。`\p{...}` Unicode 属性正则
+不需要这个文件。v8 引擎做导出构建时要把 `icudtl.dat` 带到可执行文件旁边（或打进 pck，
+Android 只能这么带）；node 引擎的导出构建不需要。
 
 ## 确认手上那份对不对：验行为，不比对校验值
 
@@ -62,8 +63,8 @@ pnpm run test                                # 引擎内测试跑通，才算这
 `pnpm run gen:typings` 自带两道拦网：产物里没有 `.d.ts` 会报错；`.d.ts` 里没有 `Node.name`
 属性会报错（那是引擎导出来的，缺了就说明放的不是本仓库要对齐的那份引擎）。
 
-想确认 ICU 通了没有，带 `--verbose` 起引擎看日志：出现 `ICU data initialized` 是好的，
-出现 `ICU data not loaded from ...` 说明没找到，`Intl.*` 那套就是坏的。
+想确认 ICU 通了没有：node 运行时直接跑一句 `Intl.NumberFormat`（见上节，日志里没有
+ICU 行可看）；只有旧 v8 引擎才看 `--verbose` 日志的 `ICU data initialized`。
 
 ### 要核对下载包本身：向发布页现查，别把值抄进文档
 
@@ -73,9 +74,10 @@ GitHub 的 release API 直接给每个资产文件的 sha256，跟本地 zip 对
 curl -sS -H "Accept: application/vnd.github+json" \
   https://api.github.com/repos/wszgrcy/GodotJS/releases/latest \
   | python3 -c 'import json,sys;[print(a["name"],a["digest"].removeprefix("sha256:")) for a in json.load(sys.stdin)["assets"]]'
-sha256sum linux-editor-4.7.2-v8.zip   # 与上面同名那一行的值相同即可
+sha256sum linux-editor-4.7.2-node.zip # 与上面同名那一行的值相同即可
 ```
 
-CI 下载走 `tools/ci/install-godotjs.sh`（它会顺带检查 `icudtl.dat` 有没有解出来），版本号集中在
+CI 下载走 `tools/ci/install-godotjs.sh`（v8 批次的包它会顺带检查 `icudtl.dat` 有没有解出来，
+node 批次不查），版本号集中在
 `.github/workflows/publish.yml` 顶部的 `GODOTJS_REPO` / `GODOTJS_TAG` / `GODOT_VERSION` /
 `GODOT_RUNTIME` 四个变量里。

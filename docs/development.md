@@ -1176,7 +1176,7 @@ Linux 与 Windows 都必须能跑，差异全部集中在 `tools/` 与 `packages
 | | 情况 |
 | --- | --- |
 | Linux x86_64 | 全部在此环境实跑验证（含 `bin/` 自动发现、bootstrap 全流程） |
-| Windows x64 | `bin/windows-v8/godot.windows.editor.x86_64.exe` 已预置映射，工具脚本做了跨平台修正，但**未在真 Windows 上跑过** |
+| Windows x64 | `bin/windows-node/godot.windows.editor.x86_64.exe` 已预置映射，工具脚本做了跨平台修正，但**未在真 Windows 上跑过** |
 | macOS / 其他 | 未预置映射（未验证过资产名），用 `GODOT_BIN` 指定即可 |
 
 ---
@@ -1185,8 +1185,8 @@ Linux 与 Windows 都必须能跑，差异全部集中在 `tools/` 与 `packages
 
 ```bash
 # 下面用 $GODOT 代指引擎可执行文件
-# （Windows 换成 bin\windows-v8\godot.windows.editor.x86_64.exe）
-GODOT=bin/linux-v8/godot.linuxbsd.editor.x86_64
+# （Windows 换成 bin\windows-node\godot.windows.editor.x86_64.exe）
+GODOT=bin/linux-node/godot.linuxbsd.editor.x86_64
 
 # 引擎真机 spec：**不要直接跑 res://engine_vitest.tscn**，它要宿主先起 WS server。
 # 正确入口是 pnpm test（它会构建 + 拉引擎 + 跑 + 关闭）

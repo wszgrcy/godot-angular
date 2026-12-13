@@ -14,16 +14,16 @@ import { isAbsoluteish } from "./path";
 /**
  * 平台键（process.platform + process.arch）→ 引擎目录 / 可执行文件名。
  *
- * 目录名只带平台与运行时（v8 / qjs-ng），**不带引擎版本号**：换版本时把新二进制放进同一个目录
- * 就行，代码不用跟着改。引擎版本由生成物记录（typings 的 banner、`vocabulary.data.ts` 的
- * `VOCABULARY_META.engine`），不靠目录名去记。
+ * 目录名只带平台与运行时（node；1.4.5 及之前是 v8），**不带引擎版本号**：换版本时把新
+ * 二进制放进同一个目录就行，代码不用跟着改。引擎版本由生成物记录（typings 的 banner、
+ * `vocabulary.data.ts` 的 `VOCABULARY_META.engine`），不靠目录名去记。
  *
  * 全仓库只有这一份：`tools/` 下的脚本（gen:html-data / gen:emmet / dump:vocabulary）
  * 统一调 `requireGodotBin(仓库根)`，不要再各自写一张表。
  */
 export const BIN_TABLE: Record<string, { dir: string; exe: string }> = {
-  "linux-x64": { dir: "linux-v8", exe: "godot.linuxbsd.editor.x86_64" },
-  "win32-x64": { dir: "windows-v8", exe: "godot.windows.editor.x86_64.exe" },
+  "linux-x64": { dir: "linux-node", exe: "godot.linuxbsd.editor.x86_64" },
+  "win32-x64": { dir: "windows-node", exe: "godot.windows.editor.x86_64.exe" },
 };
 
 export interface BinResolution {
