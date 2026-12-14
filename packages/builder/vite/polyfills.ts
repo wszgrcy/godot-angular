@@ -1,10 +1,3 @@
-import "abortcontroller-polyfill/dist/abortcontroller-polyfill-only.js";
-
-import './atob-shim'
-import { URL as WhatWGURL, URLSearchParams as WhatWGURLSearchParams } from "whatwg-url-minimum";
-
-
-
 type RafCallback = (time: number) => void;
 
 
@@ -101,25 +94,15 @@ const documentStub: DocumentStub = {};
 let installed = false;
 
 /**
- * 补丁要写入的那几个全局成员。不直接沿用 globalThis 上的声明：DOM lib 里的 Performance 是
- * 完整接口，而 GodotJS 里这个位置本来什么都没有，补丁给的是“够 Angular 探测”的最小实现，
- * 因此按补丁自己的形状声明。
+ * 补丁要写入的那几个全局成员。只声明真正会写的那两个：
+ * node 运行时（GodotJS 1.4.6+）已经提供 queueMicrotask / performance / URL / URLSearchParams /
+ * atob / AbortController / Event 等全套标准全局，对应补丁已删除；引擎仍然没有的只有
+ * requestAnimationFrame（帧驱动）与 document（占位对象）。
  */
 interface PatchedGlobals {
-  queueMicrotask?: (cb: () => void) => void;
   requestAnimationFrame?: (cb: RafCallback) => number;
   cancelAnimationFrame?: (id: number) => void;
-  performance?: {
-    now(): number;
-    timeOrigin: number;
-    mark(): void;
-    measure(): void;
-    clearMarks(): void;
-    clearMeasures(): void;
-  };
   document?: DocumentStub;
-  URL?: unknown;
-  URLSearchParams?: unknown;
 }
 
 
@@ -128,33 +111,12 @@ function installGodotPolyfills(): void {
   installed = true;
   const g = globalThis as unknown as PatchedGlobals;
 
-  if (typeof g.queueMicrotask !== "function") {
-    g.queueMicrotask = (cb: () => void) => {
-      Promise.resolve().then(cb);
-    };
-  }
-
   if (typeof g.requestAnimationFrame !== "function") {
     g.requestAnimationFrame = requestAnimationFrameShim;
     g.cancelAnimationFrame = cancelAnimationFrameShim;
   }
 
-  if (typeof g.performance !== "object" || g.performance === null) {
-    g.performance = {
-      now: () => Date.now(),
-      timeOrigin: Date.now(),
-      mark() { },
-      measure() { },
-      clearMarks() { },
-      clearMeasures() { },
-    };
-  }
-
   if (g.document === undefined) g.document = documentStub;
-  if (typeof (g as any).URL !== "function") {
-    (g as any).URL = WhatWGURL;
-    (g as any).URLSearchParams = WhatWGURLSearchParams;
-  }
 
 
   // 帧钟句柄：主入口的 tick() 依赖它泵送队列。使用 defineProperty 设为只读，

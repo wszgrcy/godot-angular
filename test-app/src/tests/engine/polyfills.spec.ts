@@ -4,8 +4,12 @@ import { awaitFrames } from "godot-angular/testing";
 const g = globalThis as any;
 
 /**
- * 补丁已不再是库的公开入口，这里只断言引擎运行时**实际看到的东西**：全局成员与帧钟句柄。
- * 帧驱动通过句柄拿，而不是 import 模块 —— 跟主入口 `core/frame.ts` 走的是同一条路径。
+ * 这里断言引擎运行时**实际看到的东西**：全局成员与帧钟句柄。帧驱动通过句柄拿，
+ * 而不是 import 模块 —— 跟主入口 `core/frame.ts` 走的是同一条路径。
+ *
+ * node 运行时（GodotJS 1.4.6+）原生提供 atob / performance / queueMicrotask 等标准全局，
+ * 对应用补丁已删；这些用例保留作为「引擎提供的能力不回归」的门槛。补丁如今只剩两项：
+ * document 占位与 rAF 帧驱动（引擎没有，见后面的用例）。
  */
 const CUJ_FRAME_KEY = "__CUJ_FRAME__";
 const clock = () => g[CUJ_FRAME_KEY] as {
@@ -20,7 +24,7 @@ describe("装出来的东西", () => {
     expect(Object.keys(g.document)).toEqual([]);
   });
 
-  it("atob 在引擎里可用且与规范语义一致（GodotJS 原生没有）", () => {
+  it("atob 在引擎里可用且与规范语义一致（node 运行时原生提供，补丁已删）", () => {
     expect(typeof g.atob).toBe("function");
     expect(g.atob("aGVsbG8=")).toBe("hello");
     // 空白被忽略（含 `\f`）；每个返回字符的 code unit 就是一个字节
@@ -59,7 +63,7 @@ describe("装出来的东西", () => {
     expect(g[CUJ_FRAME_KEY].run).toBe(run);
   });
 
-  it("performance.now 给有限数，mark/measure 是可叫的空操作", () => {
+  it("performance.now 给有限数，mark/measure 可调用（node 运行时原生实现）", () => {
     const now = g.performance.now();
     expect(Number.isFinite(now)).toBe(true);
     expect(() => {

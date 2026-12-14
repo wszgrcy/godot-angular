@@ -14,8 +14,6 @@
     "typeRoots": ["./typings", "../../node_modules/@types"],
     "types": ["node", "godot"],
     "paths": {
-      // event-target-shim 的 package.json exports 没给 types 分支，bundler 解析下会退化成 any
-      "event-target-shim": ["../../node_modules/event-target-shim/index.d.ts"],
       // 对应 builder 源码里那三处 `godot-angular/*` 导入（vite/css-plugin.ts 引 css，
       // vitest/runtime/index.ts 引 polyfills 与 testing）：它们是**发布物说明符**，vite
       // 打包时保持 external，运行时由使用方的 node_modules 解析。类型这一侧仓库根没有

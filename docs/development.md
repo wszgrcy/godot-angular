@@ -557,33 +557,18 @@ worktree 打架，全是脏状态），以及让每个使用方手抄一份场�
   就绪（表现是"连上了但一条不发"，服务端那边却显示 client connected）。
 - **`WebSocketPeer` 不发信号**，必须逐帧 `poll()`。所以引擎侧场景脚本每帧 `session.tick()`。
 - **`outbound_buffer_size` 默认 65535**，vitest 一次性回传大结果会溢出。发送前要排空。
-- **无 `TextEncoder`/`TextDecoder`** → 测试运行时用 `@nberlette/utf8` 显式装到
-  `globalThis`。这里原本是一把手写的，拿原生对拍 19 项错 7 项（畸形输入静默出错字、
-  lone surrogate 编成非法 UTF-8）。换包前在**真引擎里**跑过四个候选的对拍（手写 12/19、
-  `fast-text-encoding` 12/19 且 `require()` 在引擎里静默失效、
-  `fastestsmallesttextencoderdecoder` Node 构建加载即崩、`@nberlette/utf8` 16/19）。
-  选定后**不单独设测试**：第三方 polyfill 的职责就是默默把字节编对，真坏了引擎侧每条
-  vitest 消息都过它，当场就跑不起来。两个硬约束：必须**显式取导出自己挂**（靠副作用装
-  全局的包在引擎里会静默失效，因为 `window`/`global` 都是 undefined）；必须走**子路径**
-  import（根入口的 `export *` 名字撞车，拿到的类行为会偷变）。
-  ⚠ **它属于测试侧，不在 `core/polyfills.ts`**：要 TextDecoder 的是 `vite/module-runner`，
-  不是 Angular。放进应用 polyfill 会让每个应用白背依赖（实测 +33KB）。应用侧的判据只有
-  一条：Angular（含 renderer）实际读它吗？读了才装。
-- **无 `Event`/`EventTarget`** → 测试运行时里装（`event-target-shim`）。vitest 的模块预加载
-  失败路径构造 `Event`，`abortcontroller-polyfill` 发 abort 事件也要 `new Event("abort")`；
-  缺了它们引擎侧直接 `worker 处理失败: ReferenceError: Event is not defined`。Angular 与
-  `@angular/router` 一处不读（动画路径要的是 `CustomEvent`，而 `document.documentElement`
-  缺失使 `areAnimationSupported` 恒假，整条路径不执行），所以**应用侧不装**。
-- **无 `AbortController`** → **应用侧与测试运行时都装**，两边消费者不同：
-  - 测试运行时：缺了它 vitest 的 `createTestContext` 直接 `ReferenceError`，所有 spec 全在
-    收集阶段挂掉。`DOMException` 得跟着补：ponyfill 的 `AbortSignal.timeout()` 要
-    `new DOMException(...)`，缺了时 `timeout()` 在定时器里抛 ReferenceError 且**信号永不
-    abort**（实测 30ms 后 aborted 仍为 false）——静默失效比报错难查。
-  - 应用侧：`vite/abort-shim.ts`（零依赖手写，不引包的理由写在该文件头）。消费者是
-    `@angular/router`——每轮导航一个 `AbortController`，而它抛的 ReferenceError 会被路由
-    自己吞掉（见第 9 节第 20 条），症状是“点了不跳转、不报错、不发事件”。
-    ⚠ 这一项曾经**只装在测试运行时**，于是引擎测试全绿而应用里路由是死的。应用侧的判据
-    仍只有一条：Angular（含 router）实际读它吗？读了就装，并且装在应用侧。
+- **`TextEncoder`/`TextDecoder`：已由 node 运行时原生提供，垫片已删**（实测中文往返、
+  非法输入均正常）。历史教训（裸 V8 时代）留两条：手写编解码在畸形输入上会静默出错字、
+  lone surrogate 编成非法 UTF-8，对拍才能验出来；靠副作用装全局的包在缺 `window`/`global`
+  的宿主里会静默失效，必须显式取导出自己挂。
+- **`Event`/`EventTarget`、`AbortController`/`AbortSignal`、`DOMException`：均已由 node
+  运行时原生提供，垫片与 `abortcontroller-polyfill` 依赖已删**（实测 `signal.addEventListener`
+  /`onabort`、`AbortSignal.timeout` 都正常）。历史教训留两条：裸 V8 时代缺 `Event` 的症状是
+  `worker 处理失败: ReferenceError: Event is not defined`；缺 `DOMException` 时
+  `AbortSignal.timeout()` 在定时器里抛 ReferenceError 且**信号永不 abort**——静默失效比
+  报错难查。另外 `@angular/router` 每轮导航读一个 `AbortController`，它抛的
+  ReferenceError 会被路由自己吞掉（见第 9 节第 20 条，症状“点了不跳转、不报错”），
+  升级引擎后这层风险才算真正消除。
 - **flatted 不认 RegExp**：`-t "信号"` 传到引擎会变成 `{}`，名字过滤**静默失效**（不报错，
   只是全量跑了一遍）。`regexp-codec.ts` 只包 `context`（config/files），不给每秒几十上百条的
   任务更新帧做深度遍历。
@@ -595,8 +580,8 @@ worktree 打架，全是脏状态），以及让每个使用方手抄一份场�
   现在宿主实时打印并统计。
 - **`\p{...}` Unicode 属性正则由引擎的 V8 直接解析，构建期不做改写**。这类转义在**解析期**就定
   成败，运行时补不回来，真要兼容只能改产物；引擎支持它，所以构建器里没有这一层。
-  产物里用到 `\p{...}` 的只有 polyfill 带的 `whatwg-url-minimum`（域名校验的
-  `\p{Cn}` `\p{Co}` `\p{Cs}` `\p{Mark}`）。
+  （旧引擎时代产物里唯一带 `\p{...}` 的是 polyfill 打包的 `whatwg-url-minimum`；
+  现在 `URL` 由 node 运行时原生提供，该包已不在依赖里。）
   - `\p{...}` 读的是 V8 编译进去的字符属性表，**不需要** `icudtl.dat`（实测把它移走 `\p{...}` 照样对）。
   - `Intl.*` 与 `Date.prototype.toLocale*` 才需要 `icudtl.dat`。缺它不是可捕获的报错：
     `toLocaleDateString` 与 `Intl.Segmenter` 会直接终止进程，只有启动日志那条
@@ -792,16 +777,18 @@ Statements 96.94% / Branches 91.38% / Functions 96.41% / Lines 98.33%。
    node.some_signal.connect(callable);
    node.some_signal.disconnect(callable);   // 不缓存 callable 就断不开
    ```
-7. 裸 V8 缺 `document` `window` `navigator` `location` `requestAnimationFrame`
-   `queueMicrotask` `performance` `Event` `EventTarget` `Intl` `fetch` `structuredClone`
-   `localStorage` `process` `Buffer`（有 `setTimeout`/`Promise`/`Proxy`/`Map`/`Set`）。
-   补丁模块（`builder/vite/polyfills.ts`）只补**真被读到**的四项：`queueMicrotask`（Angular
-   zoneless 调度器调用）、
-   `requestAnimationFrame`（zoneless + 帧钟）、`performance`（`performance?.mark?.()` 的
-   可选链**挡不住未声明的标识符**）、`document`（`getDocument()` 拿不到就 NG0210）。
-   `navigator` `location` `structuredClone` `MutationObserver` `PerformanceObserver` 一类
-   "看着像浏览器"的全局**故意不补**：读它们的代码位置要么被 `typeof` 挡住、要么根本被
-   tree-shake 掉，而空实现只会让依赖它们的第三方库看起来能跑、实际静默失效。
+7. 裸 V8（1.4.5 及之前）缺 `document` `window` `navigator` `location`
+   `requestAnimationFrame` `queueMicrotask` `performance` `Event` `EventTarget` `Intl`
+   `fetch` `structuredClone` `localStorage` `process` `Buffer`。换到 node 运行时（1.4.6+）后
+   绝大多数已经原生提供（实测有：`queueMicrotask` `performance`（真 mark/measure）`URL`
+   `URLSearchParams` `atob`/`btoa`（严格度合规范）`AbortController` `Event` `EventTarget`
+   `DOMException` `TextEncoder`/`TextDecoder` `structuredClone` `process` `Intl`，
+   `navigator` 也在但值是 Node.js/26）。补丁模块（`builder/vite/polyfills.ts`）现在只剩
+   **两项**：`requestAnimationFrame`（zoneless + 帧钟，引擎没有）、`document`
+   （`getDocument()` 拿不到就 NG0210）。
+   `location` `MutationObserver` `PerformanceObserver` 一类"看着像浏览器"的全局仍然
+   **故意不补**：读它们的代码位置要么被 `typeof` 挡住、要么根本被 tree-shake 掉，而空实现
+   只会让依赖它们的第三方库看起来能跑、实际静默失效。
 8. `ClassDB` 和 GDScript 的同名 API 不同签名：没有 `class_has_property`；
    `class_get_property_list(cls, true)` 的 `includeInherited` **被忽略**，得自己走
    `get_parent_class`；返回的数组可 `for...of` 但不是 JS 数组，元素是 Dictionary，
@@ -871,12 +858,11 @@ Statements 96.94% / Branches 91.38% / Functions 96.41% / Lines 98.33%。
     路径全 ASCII 就永远撞不到；换成真库后它变成**加载期**行为，缺口才暴露。“测试没红”
     不等于“没用到”。
 
-    现在补的：`atob` 在 `builder/vite/atob-shim.ts`，实现取 `base-64`（MIT、零依赖），
-    不手写 —— 手写第一版在合法输入上全对，却在畸形路径上静默出错，是拿 Node 原生 `atob`
-    差分才拓出来的（见第 9 节第 17 条）。`URL` / `URLSearchParams` 在 `polyfills`（装
-    `whatwg-url-minimum`，见第 9 节第 17 条）。`TextEncoder` / `TextDecoder` 引擎测试运行时
-    会装（`@nberlette/utf8`，vitest 消息编解码要用），但库自己不再需要它们，所以没进
-    `polyfills` —— 没有真实消费者的补丁不补。
+    现在这些缺口已全部由 node 运行时原生填上（`atob`/`btoa` 严格度合规范、`URL`/
+    `URLSearchParams`、`TextEncoder`/`TextDecoder` 都实测可用），对应补丁与依赖（base-64、
+    whatwg-url-minimum、@nberlette/utf8）已删。当年的教训仍然成立：这些能力不要手写，
+    拿参考实现差分验（手写 atob 在畸形路径上静默出错、手写 URL 解析只对 51/100，
+    见第 9 节第 17 条）——现在直接拿引擎原生实现当参考实现用，差分测试就是引擎内用例。
 
 20. **产物是 ESM（`.mjs`），靠的是 release 包里编进的原生 ESM 解析器**。
     该能力由构建参数 `jsb_native_esm=yes` 决定（`config.py` 默认是 `no`，上游各 V8
@@ -994,7 +980,10 @@ Statements 96.94% / Branches 91.38% / Functions 96.41% / Lines 98.33%。
     fragment 被留在 search、空 `?`/`#` 该视为“没有这段”、percent 编码。手写看着自洽，
     但“测试没红”只能说明测过的那几条对。现在 `location.ts` 只拼基准 URL + 切三段。
 
-    用的是 **`whatwg-url-minimum`**（whatwg-url 的衍化版）：零依赖、215KB，而原版 15.x 要
+    （本条是裸 V8 时代的选型与踩坑记录。node 运行时下 `URL` 已是原生能力，
+    `whatwg-url-minimum` 与 `atob-shim` 都已从仓里删除；下面的顺序/依赖坑作为历史保留。）
+
+    当时用的是 **`whatwg-url-minimum`**（whatwg-url 的衍化版）：零依赖、215KB，而原版 15.x 要
     tr46 + webidl-conversions + punycode 约 440KB。拿原版对拍过 **24222 条**（手挑 + 模糊
     生成，含非 ASCII），逐条一致。它仍带 IDNA 表，以 base64 内嵌、**加载期**就解，所以
     `atob` 得先有。

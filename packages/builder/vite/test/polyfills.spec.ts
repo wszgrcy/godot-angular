@@ -15,7 +15,7 @@ const clock = (): FrameClock =>
   (globalThis as unknown as Record<string, FrameClock>)[CUJ_FRAME_KEY];
 
 /**
- * GodotJS 的裸 V8 没有 requestAnimationFrame，而 Angular 的 zoneless 调度器
+ * 引擎（含 node 运行时）没有 requestAnimationFrame，而 Angular 的 zoneless 调度器
  * 会使用 rAF 与 setTimeout 赛跑。此处验证 rAF 确实由帧驱动，而不是空转。
  */
 describe("requestAnimationFrame polyfill", () => {

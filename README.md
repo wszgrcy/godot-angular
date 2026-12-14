@@ -1211,7 +1211,7 @@ SIGILL 硬崩——不是 JS 异常，JS 侧的 try/catch 拦不住。
 | 路径 | 内容 |
 | --- | --- |
 | `godot-angular/core` | 运行时：`bootstrapGodotApp`、`GodotAngularApp`、`GODOT_ROOT`、`tryConnectGodotSignal`、`godotClass`、`GodotRenderer`、样式运行时（`StyleRuntime`、`STYLE_RUNTIME`）、解析工具（`resolveTag`、`resolveSignalName`、`nodeHasProperty`） |
-| `godot-angular/builder/vite/polyfills.mjs` | 运行环境补丁（`queueMicrotask` / `requestAnimationFrame` / `performance` / `document` / `URL` / `URLSearchParams` / `atob`）。**不是库入口**，属于构建器内部；由构建器自动注入，无需手动导入 |
+| `godot-angular/builder/vite/polyfills.mjs` | 运行环境补丁（`requestAnimationFrame` 帧驱动 / `document` 占位。其余标准全局如 `queueMicrotask` / `performance` / `URL` / `atob` 由 node 运行时原生提供，对应补丁已删）。**不是库入口**，属于构建器内部；由构建器自动注入，无需手动导入 |
 | `godot-angular/forms` | 表单指令与 `GodotControlBase`、`GodotValueAccessorBase` |
 | `godot-angular/css` | CSS 子集的纯逻辑层（解析、选择器、级联、词表）——**库内部实现层**，不保证兼容 |
 

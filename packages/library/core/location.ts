@@ -40,7 +40,7 @@ interface HistoryEntry {
 /**
  * 以 `base` 为基准解析 `raw`，得到新的三段。
  *
- * 解析整个交给 `whatwg-url-minimum`（URL 标准参考实现的零依赖版），这里只负责两件事：
+ * 解析整个交给引擎原生 `URL`（node 运行时的标准实现），这里只负责两件事：
  * 拼出基准 URL，以及把结果切成 Angular 要的三段。浏览器里 `history.pushState(url)`
  * 的 url 也是相对当前文档 URL 解析的，所以「基准 = 当前条目」这条规则与浏览器同构。
  *
