@@ -19,8 +19,9 @@ export function isExternalDependency(id: string, packages: string[]): boolean {
  * bundle 里 define 出来的模块（`godot.annotations` 的 `createClassBinder`、`godot.worker` 的
  * `JSWorker` 等）。注意分隔符是点不是斜杠，`godot.annotations` 不是 `godot` 的子目录。
  *
- * 与 `godot-interop.ts` 里的判定不同：那里只处理 `godot`（它是列不出属性的 Proxy，必须改写成
- * 默认导入），而 `godot.annotations` 这类普通模块具名导入在引擎里直接可用，不能改写。
+ * 与 `godot-interop.ts` 里的判定范围不同：那里要改写的是链接期列不出具名导出的引擎模块
+ * （`godot` 与 `godot-jsb`，都改写成默认导入 + 点属性），而 `godot.annotations` 这类普通
+ * 模块具名导入在引擎里直接可用，不能改写。
  */
 export function isGodotBuiltinModule(id: string): boolean {
   return (

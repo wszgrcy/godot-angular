@@ -6,7 +6,7 @@ import { build } from "vite";
 import { describe, expect, it } from "vitest";
 import { godotInteropPlugin } from "../godot-interop";
 import { isGodotBuiltinModule } from "../options";
-import { handlerOf } from "./hook";
+import { filterMatches, filterOf, handlerOf } from "./hook";
 
 // ───────────────────────── 1. 纯改写：各种写法 ─────────────────────────
 
@@ -86,6 +86,44 @@ describe("godotInteropPlugin：源码改写", () => {
 
   it("不碰别的模块", async () => {
     expect(await transform(`import fs from "node:fs";\nexport const c = fs;`)).toBeNull();
+  });
+});
+
+// ─────────────── godot-jsb：同样是链接期列不出名字的引擎模块 ───────────────
+
+// node 运行时的 godot-jsb 是 C++ 在求值时才造出来的导出表，链接阶段不存在，
+// 具名 import 同样报 “does not provide an export named ...”，所以也要归一成默认导入。
+describe("godotInteropPlugin：godot-jsb 同样改写", () => {
+  it("具名导入改成点属性", async () => {
+    const out = await transform(`import { internal } from "godot-jsb";\ninternal.add_script_property();`);
+    expect(out?.code).toContain(`import __gd$0 from "godot-jsb";`);
+    expect(out?.code).toContain(`const internal = __gd$0.internal;`);
+    expect(out?.code).not.toMatch(/import\s*\{/);
+  });
+
+  it("default 导入同样归一（写法统一）", async () => {
+    const out = await transform(`import jsb from "godot-jsb";\nexport const c = jsb.internal;`);
+    expect(out?.code).toContain(`import __gd$0 from "godot-jsb";`);
+    expect(out?.code).toContain(`const jsb = __gd$0;`);
+  });
+
+  it("godot 与 godot-jsb 各用各的绑定，互不串", async () => {
+    const out = await transform(
+      `import { Node } from "godot";\nimport { internal } from "godot-jsb";\nexport const c = [Node, internal];`,
+    );
+    expect(out?.code).toContain(`import __gd$0 from "godot";`);
+    expect(out?.code).toContain(`const Node = __gd$0.Node;`);
+    expect(out?.code).toContain(`import __gd$1 from "godot-jsb";`);
+    expect(out?.code).toContain(`const internal = __gd$1.internal;`);
+  });
+
+  it("纯 godot-jsb 的文件也能过闸门（闸门里带着引号包裹的模块名）", () => {
+    const filter = filterOf<{ filter?: Parameters<typeof filterMatches>[0] }>(
+      godotInteropPlugin(() => {}).transform,
+    );
+    const code = `import { internal } from "godot-jsb";`;
+    expect(filterMatches(filter, { id: "/virtual/mod.mjs", code })).toBe(true);
+    expect(filterMatches(filter, { id: "/virtual/mod.mjs", code: `import fs from "node:fs";` })).toBe(false);
   });
 });
 

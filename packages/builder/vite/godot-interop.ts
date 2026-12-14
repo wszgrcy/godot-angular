@@ -1,12 +1,12 @@
 import type { Plugin } from "vite";
 import MagicString from "magic-string";
 
-/** 外部说明符判定：与 build-core 中 external 的判定保持一致 */
+/** 外部说明符判定：与 build-core 中 external 的判定保持一致；两个引擎模块都列不出具名导出，都要改写 */
 const isGodotSpecifier = (source: string): boolean =>
-  source === "godot" || source.startsWith("godot/");
+  source === "godot" || source === "godot-jsb" || source.startsWith("godot/");
 
-/** filter 的“包含”闸门：源码中未出现带引号的 godot 时整个模块跳过 */
-const GODOT_GATE = ['"godot"', "'godot'"];
+/** filter 的“包含”闸门：源码中未出现带引号的引擎模块名时整个模块跳过 */
+const GODOT_GATE = ['"godot"', "'godot'", '"godot-jsb"', "'godot-jsb'"];
 
 /** babel 的 AST 节点，此处仅用到极少的字段，不引入 @babel/types 依赖 */
 interface LooseImportedName {
@@ -44,13 +44,17 @@ function importedAccessor(p: LooseImportedName, code: string): string {
 }
 
 /**
- * 把 `godot` 模块的 import 统一改写成“先整体取模块，再点属性”。
+ * 把引擎模块（`godot` / `godot-jsb`）的 import 统一改写成“先整体取模块，再点属性”。
  *
- * 引擎侧的 `godot` 模块是一个 Proxy，列不出自有属性，因此 ESM 链接阶段无法为它生成具名导出
- * （上游用例 `tests/project/tests/esm/godot_named.mjs` 断言的就是这件事）。能用的写法只有
- * 默认导入：`import gd from "godot"; gd.Node`。
+ * 这两个模块的导出表都是引擎在运行时现造的，ESM 链接阶段列不出具名导出，
+ * 具名 import 会在链接期报 “does not provide an export named ...”：
+ *   - `godot` 是个 Proxy，类按需生成，自有属性都枚举不出来
+ *     （上游用例 `tests/project/tests/esm/godot_named.mjs` 断言的就是这件事）；
+ *   - `godot-jsb` 是普通对象，但导出表由 C++ 在模块求值时才造出来，
+ *     链接阶段那个对象还不存在（node 运行时的加载钩子对它们答“没有具名导出”）。
+ * 能用的写法只有默认导入：`import gd from "godot"; gd.Node`。
  *
- * 于是源码里三种写法都归一到同一种：
+ * 于是源码里三种写法都归一到同一种（`godot-jsb` 同理，如 `jsb.internal`）：
  *   import gd from "godot"        →  import __gd$0 from "godot"; const gd = __gd$0;
  *   import * as gd from "godot"   →  同上（命名空间对象上只有 default，不能直接点类名）
  *   import { Node } from "godot"  →  import __gd$0 from "godot"; const Node = __gd$0.Node;
@@ -125,7 +129,7 @@ export function godotInteropPlugin(
 
         log(
           `godot interop：${id.split("/").slice(-2).join("/")} 改写 ${rewritten} 处 ` +
-            `godot 导入为“整体取模块 + 点属性”`,
+            `引擎模块导入为“整体取模块 + 点属性”`,
         );
         return { code: s.toString(), map: s.generateMap({ hires: true }).toString() };
       },
