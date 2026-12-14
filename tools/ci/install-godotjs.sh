@@ -60,9 +60,11 @@ else
   curl -fsSL --retry 3 -o "$zip" "$url"
 fi
 
-# zip 里不带目录，解到 bin/<平台>-<运行时>/ 下才和 BIN_TABLE 一致。
-mkdir -p "$bin_dir"
-unzip -q -o "$zip" -d "$bin_dir"
+# zip 里不带目录，解到 bin/<平台>-<运行时>/ 下才和 BIN_TABLE 一致（目录由解压脚本创建）。
+# 不用 unzip 命令解压：GitHub Actions 的 Windows runner 镜像已移除 unzip。
+# 解压脚本依赖 extract-zip（根 package.json 的 devDependency），workflow 里
+# pnpm install 排在本步骤之前；本地直接跑本脚本时同样要先 pnpm install。
+node "$repo_root/tools/ci/extract-zip.mjs" "$zip" "$bin_dir"
 chmod +x "$bin_dir/$exe"
 
 # ICU 数据怎么带，两套运行时不一样：

@@ -59,12 +59,16 @@ jobs:
           node-version: 24.x
           cache: pnpm
 
+      # 依赖装在引擎安装之前：install-godotjs.sh 的解压脚本用 extract-zip（devDependency）。
+      - name: install-dependencies
+        run: pnpm i
+
       - name: godot-engine
         run: bash tools/ci/install-godotjs.sh ${{ matrix.platform }}
 
-      - name: install-dependencies
+      # gen:typings 要启动引擎导出 typings，必须排在引擎安装之后。
+      - name: prepare-project
         run: |
-          pnpm i
           pnpm run gen:typings
           pnpm run build
 
@@ -141,12 +145,16 @@ jobs:
           node-version: 24.x
           registry-url: "https://registry.npmjs.org"
 
+      # 依赖装在引擎安装之前：install-godotjs.sh 的解压脚本用 extract-zip（devDependency）。
+      - name: install-dependencies
+        run: pnpm install
+
       - name: godot-engine
         run: bash tools/ci/install-godotjs.sh linux
 
-      - name: install-dependencies
+      # gen:typings 要启动引擎导出 typings，必须排在引擎安装之后。
+      - name: prepare-project
         run: |
-          pnpm install
           pnpm run gen:typings
           pnpm build
 
