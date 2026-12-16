@@ -8,7 +8,7 @@
 引擎当成放错的换掉了）。要装哪一份看配置里写死的那一个地方：CI 与本地下载都读
 `.github/workflows/publish.yml` 的 `GODOTJS_TAG`，`tools/ci/install-godotjs.sh` 用它拼资产名，
 版本号不在别处重复。资产名形如 `linux-editor-<Godot 版本>-<运行时>.zip`：GodotJS 1.4.6 起
-运行时从独立 V8 换成了内嵌 Node.js，后缀也从 `v8` 变成了 `node`。本项目要 Godot 4.7.2 那批。
+运行时从独立 V8 换成了内嵌 Node.js，后缀也从 `v8` 变成了 `node`。本项目要 Godot 4.8 那批。
 
 目录名只区分平台与运行时，**不带引擎版本号**，换引擎时直接覆盖同一个文件。
 
@@ -75,7 +75,7 @@ GitHub 的 release API 直接给每个资产文件的 sha256，跟本地 zip 对
 curl -sS -H "Accept: application/vnd.github+json" \
   https://api.github.com/repos/wszgrcy/GodotJS/releases/latest \
   | python3 -c 'import json,sys;[print(a["name"],a["digest"].removeprefix("sha256:")) for a in json.load(sys.stdin)["assets"]]'
-sha256sum linux-editor-4.7.2-node.zip # 与上面同名那一行的值相同即可
+sha256sum linux-editor-4.8-node.zip # 与上面同名那一行的值相同即可
 ```
 
 CI 下载走 `tools/ci/install-godotjs.sh`（v8 批次的包它会顺带检查 `icudtl.dat` 有没有解出来，
