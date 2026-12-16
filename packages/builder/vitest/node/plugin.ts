@@ -84,9 +84,16 @@ export function godotEngineTest(options: GodotEngineVitestOptions): Plugin {
   };
 }
 
+/**
+ * 记下由 builder 主动终止的进程：信号终止后子进程没有退出码（Node 报 null），
+ * 光看退出码分不清“宿主收尾时主动终止”和“引擎自己被信号杀死（崩溃、OOM）”。
+ */
+const hostKilled = new WeakSet<ChildProcess>();
+
 /** SIGTERM 后给出有限宽限期，未退出则 SIGKILL（引擎卡在未返回的调用中时会接收 SIGTERM 但不退出） */
 function terminate(proc: ChildProcess | undefined): void {
   if (!proc || proc.exitCode !== null) return;
+  hostKilled.add(proc);
   proc.kill("SIGTERM");
   const hard = setTimeout(() => {
     if (proc.exitCode === null) proc.kill("SIGKILL");
@@ -125,8 +132,14 @@ async function launchEngine(
   // 引擎自身的 stdout 中 [EVITEST]/[JS] 那些行是有用的诊断，透传输出。
   proc.stdout?.on("data", (d: Buffer) => process.stdout.write(d));
   proc.stderr?.on("data", (d: Buffer) => process.stderr.write(d));
-  proc.on("exit", (code) => {
-    process.stdout.write(`[cuj-vitest] 引擎进程已退出（退出码 ${String(code)}）\n`);
+  proc.on("exit", (code, signal) => {
+    const how =
+      code !== null
+        ? `退出码 ${code}`
+        : hostKilled.has(proc)
+          ? `宿主收尾时主动终止，信号 ${signal}`
+          : `异常终止，信号 ${signal}`;
+    process.stdout.write(`[cuj-vitest] 引擎进程已退出（${how}）\n`);
   });
   const bye = (): void => {
     terminate(proc);
