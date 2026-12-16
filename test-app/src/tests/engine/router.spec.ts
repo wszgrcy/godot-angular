@@ -585,7 +585,8 @@ describe("路由：route.title 的写入位置", () => {
  * 生产入口那条路：`bootstrapGodotApp` 会跑 APP_BOOTSTRAP_LISTENER，初始导航自动发生，
  * 不需要测试替它调用 initialNavigation()。
  *
- * 结尾不 destroy：`destroy()` 会停掉帧泵，后面的 spec 文件会被牵连（与 app.spec.ts 同一约定）。
+ * 结尾不 destroy：存活数减到 0 时 `destroy()` 会停掉帧泵，后面的 spec 文件会被牵连
+ *（与 app.spec.ts 同一约定）。
  */
 describe("路由：生产 bootstrap 路径", () => {
   it("bootstrapGodotApp + provideGodotRouter：初始导航自动完成", async () => {

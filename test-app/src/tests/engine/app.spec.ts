@@ -742,8 +742,8 @@ describe("$event 的形状：实参个数永远跟着引擎信号走", () => {
 });
 
 /** 这一组不走 TestBed，直接 `bootstrapGodotApp`：`GodotAngularApp` 是生产 API，验证的是
- * 帧泵跟随应用生命周期。必须放在文件最后且结尾保留一个存活的 app——`destroy()` 会停止帧泵，
- * 影响后面的文件。 */
+ * 帧泵跟随应用生命周期（按存活应用计数）。必须放在文件最后且结尾保留一个存活的 app——
+ * 存活数减到 0 会停止帧泵，影响后面的文件。 */
 describe("GodotAngularApp 生命周期（生产 API）", () => {
   it("bootstrap resolve 时首帧样式已写入（不用先 tick 一帧）", async () => {
     @Component({
@@ -764,17 +764,23 @@ describe("GodotAngularApp 生命周期（生产 API）", () => {
     app.destroy();
   });
 
-  it("destroy 后 tick 不抛错、rAF 被拒；新应用把帧泵开回来", async () => {
+  it("destroy 后 tick 不抛错、帧泵退回本应用创建前的状态；新应用把帧泵开回来", async () => {
     @Component({ selector: "t-life", template: `<Label text="x"></Label>` })
     class LifeComp {}
+
+    // 帧钟按存活应用计数；前面的文件可能留有存活应用（见 router.spec.ts / 本文件尾注），
+    // 所以创建前先记帧泵受理状态作为基准，断言以它为参照，不假设全场只有本用例的应用。
+    const pumpBefore = globalThis.requestAnimationFrame(() => {}) > 0;
 
     const root1 = initGodotTestEnvironment();
     const app = await bootstrapGodotApp(LifeComp, root1);
     app.tick(16);
     app.destroy();
     expect(() => app.tick(16)).not.toThrow();
-    // 销毁后注册直接被拒（-1），不会携带到下一个应用头上集体复活
-    expect(globalThis.requestAnimationFrame(() => {})).toBe(-1);
+    // 本应用销毁后存活计数精确退回创建前，帧泵受理状态与原样一致：
+    // 创建前已是最后一个（受理）→ 销毁后停帧拒收；创建前就有遗留存活 → 仍受理。
+    // 旧行为是任何 destroy 都全局停帧、rAF 无条件被拒（-1）。
+    expect(globalThis.requestAnimationFrame(() => {}) > 0).toBe(pumpBefore);
 
     // 新应用 bootstrap 时 start() 会重新启动帧泵；此处不保留 destroy，见文件尾注
     const root2 = initGodotTestEnvironment();

@@ -38,6 +38,14 @@ export class GodotErrorHandler extends ErrorHandler {
 }
 
 /**
+ * 存活的应用计数：帧钟（rAF 队列）是进程级全局，多应用同场时只能等最后一个销毁才停帧；
+ * 否则 destroy 一个应用就会把其余存活应用的 rAF 静默拒掉。
+ * `start()` 每应用 bootstrap 时调用一次（provideAppInitializer）；`destroy()` 内的递减
+ * 由 `destroyed` 标记保证同一应用只减一次。
+ */
+let liveApps = 0;
+
+/**
  * 帧驱动句柄：Godot 的 _process 每帧调用一次 tick()。
  *
  * 由 DI 构造（见 GODOT_APP_PROVIDERS），不应手动 new：依赖一律通过 inject() 获取，
@@ -58,9 +66,10 @@ export class GodotAngularApp {
    * 挂载点本身已由 `root: Node` 保证（入口递的是引擎节点），无需重复校验节点类型。
    */
   start(): void {
-    // 上一个应用 destroy 时停止了帧驱动（见 stopFrameCallbacks），新建的应用负责恢复。
+    // 本应用计入存活数；帧钟若因“上一个应用销毁时它是最后一个”而停帧，由这里恢复。
     // 帧钟是进程级单例，样式运行时则归本应用所有（见 STYLE_RUNTIME provider），
     // 因此这里只需恢复帧驱动，无需处理上一个应用留下的级联状态。
+    liveApps++;
     frameClock().resume();
     // 媒体查询环境：窗口尺寸 / 暗色模式。无头模式下读到的是 0 或假值（见 css-env.ts 注释），
     // 但接线必须在此完成——不应要求使用方自行记得接入，遗漏后的表现是“媒体查询静默失效”。
@@ -101,10 +110,15 @@ export class GodotAngularApp {
   }
 
   destroy(): void {
-    // 先停止帧驱动再销毁：否则“销毁前注册的 rAF”会在销毁后的那一帧被放行，
+    // 重复调用直接返回：本方法会递减存活计数，二次递减会把“还有存活应用”误判成“全部销毁”
+    if (this.destroyed) return;
+    // 先处理帧驱动再销毁：否则“销毁前注册的 rAF”会在销毁后的那一帧被放行，
     // 回调中访问已销毁的 signal / 已移除的节点，报错位置与真实原因相去甚远。
     this.destroyed = true;
-    frameClock().stop();
+    // 帧钟是进程级的：只有最后一个存活应用销毁时才停帧，多应用同场时
+    // destroy 其中一个不能影响其余应用的帧驱动
+    liveApps = Math.max(0, liveApps - 1);
+    if (liveApps === 0) frameClock().stop();
     // 环境信号的生命周期比应用长（Window / DisplayServer 是引擎单例），不解绑会造成泄漏，
     // 且回调会持续向已销毁的应用写入数据
     this.unbindEnv?.();

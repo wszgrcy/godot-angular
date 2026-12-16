@@ -6,12 +6,17 @@
 // 应用环境会不会互相干扰：变更检测、样式、帧驱动、挂载点生命周期。
 //
 // 结论（本文件逐条断言）：spec 与各 entries 编译进同一次构建、共享同一份 Angular 模块状态，
-// 两个应用是同一个 realm 里的两个 ApplicationRef，渲染树 / 变更检测 / 样式运行时互不相干；
-// 唯一的全局耦合是进程级帧钟——任一应用 destroy 会停帧钟（zoneless 变更检测有宏任务兜底，
-// 幸存应用照常刷新，但直接 rAF 被拒），直到下一个应用 bootstrap 才恢复。
+// 两个应用是同一个 realm 里的两个 ApplicationRef，渲染树 / 变更检测 / 样式运行时互不相干。
+// 唯一的进程级共享是帧钟（globalThis.__CUJ_FRAME__）：它按存活应用计数，destroy 只减自己
+// 这一票，存活数减到 0（最后一个销毁）才停帧；停帧后 rAF 注册被拒（-1），下一个应用
+// bootstrap 时恢复。
 //
-// ⚠ 文件结尾刻意留一个存活的应用：destroy 会停全局帧钟，不能让本文件以“泵已停帧”的状态
-// 交给后面的文件（与 app.spec.ts 的尾注同一约定）。
+// ⚠ 引擎 realm 由所有 spec 文件共享，先前文件按约定留下的存活应用（见 app.spec.ts 尾注）
+// 会让本文件开始时的存活数不为 0，“停帧/恢复”的断言因此只针对自己新建的应用计数，
+// 不假设全场只有本文件的应用。
+//
+// ⚠ 文件结尾刻意留一个存活的应用：不能以“存活数归零（帧钟停帧）”的状态交给后面的文件
+//（与 app.spec.ts 的尾注同一约定）。
 import { Component, NO_ERRORS_SCHEMA, signal } from "@angular/core";
 import { Control, Node } from "godot";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -209,8 +214,8 @@ describe("import + new 出来的节点自带第二个 Angular 应用", () => {
   });
 });
 
-describe("destroy 的一个应用对另一个应用的影响面（帧钟是进程级）", () => {
-  it("幸存应用变更检测照常（zoneless 有宏任务兜底），rAF 停摆直到新应用启动", async () => {
+describe("destroy 的影响面：帧钟按存活应用计数，最后一个销毁才停帧", () => {
+  it("destroy 非最后一个存活应用：帧钟不停，幸存应用完全不受影响", async () => {
     const root1 = initGodotTestEnvironment();
     const app1 = await bootstrapGodotApp(SoloAComp, root1);
     const root2 = initGodotTestEnvironment();
@@ -225,24 +230,55 @@ describe("destroy 的一个应用对另一个应用的影响面（帧钟是进�
     app1.destroy(); // 连带释放 root1（挂载点契约），此后不碰 root1
     expect(root2.is_queued_for_deletion()).toBe(false);
 
-    // 帧钟全局停摆：任何应用 destroy 都停帧，幸存应用的 rAF 注册被拒
-    expect(globalThis.requestAnimationFrame(() => {})).toBe(-1);
+    // 存活数没减到 0（app2 还在）：帧钟不停，rAF 照常受理并放行（旧行为是 destroy 一个就全局停帧）
+    let ranMid = false;
+    expect(
+      globalThis.requestAnimationFrame(() => (ranMid = true)),
+      "还有存活应用时 destroy 不应停帧",
+    ).toBeGreaterThan(0);
+    await awaitFrames(2);
+    expect(ranMid, "destroy 非最后一个应用后 rAF 应继续被放行").toBe(true);
 
-    // 但幸存应用的变更检测不受牵连：zoneless 调度赛跑 rAF 与宏任务，宏任务腿不依赖帧钟
+    // 重复 destroy 无副作用：存活计数不能被多扣（多扣会把“还有存活”误判成“全部销毁”）
+    app1.destroy();
+    let ranDup = false;
+    expect(
+      globalThis.requestAnimationFrame(() => (ranDup = true)),
+      "重复 destroy 多扣了存活计数（帧钟被误停）",
+    ).toBeGreaterThan(0);
+    await awaitFrames(2);
+    expect(ranDup).toBe(true);
+
+    // 幸存应用的变更检测照常
     signalSet(app2.rootComponent, "v", 9);
     await awaitFrames(4);
     expect(findByName(root2, "soloB").text).toBe("soloB=9");
 
-    // 下一个应用 bootstrap 时 start() 把帧钟开回来，rAF 恢复放行
-    const root3 = initGodotTestEnvironment();
-    const app3 = await bootstrapGodotApp(SoloAComp, root3);
-    let ranAfter = false;
-    globalThis.requestAnimationFrame(() => (ranAfter = true));
-    await awaitFrames(3);
-    expect(ranAfter, "新应用没有恢复帧钟").toBe(true);
-
-    // 文件结尾约定：app3 与 app2 保持存活（destroy 全部应用会停全局帧钟，影响后续文件）
+    // 本用例的应用全部销毁后，剩下的存活数由之前的文件决定（不能假设它为 0），
+    // 所以这里只确认帧钟仍未停；归零停帧的验证交给下一条
+    expect(globalThis.requestAnimationFrame(() => {})).toBeGreaterThan(0);
     void app2;
-    void app3;
+  });
+
+  it("最后一个存活应用销毁会停帧，新应用 bootstrap 恢复帧驱动", async () => {
+    // 前面的文件可能留有存活应用，全局存活数因此不为 0；但无论基数是多少，
+    // “再建一个应用（计数+1）→ 立刻销毁（计数-1，回到基数）”时，只要基数下的帧钟状态
+    // 与销毁后一致即可验证计数精确退回。这里用直接可断言的形式：
+    // 先记下当前受理状态，建一个应用再销毁，受理状态必须原样退回。
+    const before = globalThis.requestAnimationFrame(() => {}) > 0;
+    const root = initGodotTestEnvironment();
+    const app = await bootstrapGodotApp(SoloAComp, root);
+    app.destroy(); // 连 root 一起释放（挂载点契约）
+    expect(globalThis.requestAnimationFrame(() => {}) > 0).toBe(before);
+
+    // bootstrap 新应用后帧驱动一定可用（无论此前帧钟是开是停，start() 都会恢复）
+    const root2 = initGodotTestEnvironment();
+    const app2 = await bootstrapGodotApp(SoloAComp, root2);
+    let ran = false;
+    expect(globalThis.requestAnimationFrame(() => (ran = true))).toBeGreaterThan(0);
+    await awaitFrames(2);
+    expect(ran, "bootstrap 后 rAF 应被受理并放行").toBe(true);
+    // 文件结尾约定：app2 保持存活（全部销毁会停全局帧钟，影响后续文件）
+    void app2;
   });
 });
