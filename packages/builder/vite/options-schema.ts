@@ -279,6 +279,57 @@ export const engineOptionsSchema = v.object({
  * 两条链路共用的选项
  * ------------------------------------------------------------------ */
 
+/** `externalDependencies` 的对象写法；字段含义见 schema 描述 */
+/** 对象写法的 value：全部排除配置（字段含义见各说明） */
+const externalDependenciesValueSchema = v.object({
+  exclude: v.optional(
+    v.pipe(v.array(v.string()), v.description("单纯排除：不打包，也不写入产物目录的安装清单；这些包运行时必须能从工程 / 工作区的 node_modules 逐级向上找到（典型是构建期才碰得到的工具库）。")),
+    [],
+  ),
+  install: v.optional(
+    v.pipe(v.array(v.string()), v.description("排除并安装：同样整包排除，另外写进产物目录生成的 package.json 并随工程包管理器自动安装（node binding / wasm / 内部按相对路径读文件的包常用）。")),
+    [],
+  ),
+  deps: v.optional(
+    v.pipe(v.boolean(), v.description("透传插件：连工程 dependencies 里的包也整批排除。默认 false。")),
+    false,
+  ),
+  devDeps: v.optional(
+    v.pipe(v.boolean(), v.description("透传插件：连 devDependencies 里的包也排除。默认 false。")),
+    false,
+  ),
+  peerDeps: v.optional(
+    v.pipe(v.boolean(), v.description("透传插件：peerDependencies 里的包排除。默认 false。")),
+    false,
+  ),
+  optionalDeps: v.optional(
+    v.pipe(v.boolean(), v.description("透传插件：optionalDependencies 里的包排除。默认 false。")),
+    false,
+  ),
+  nodeBuiltins: v.optional(
+    v.pipe(
+      v.boolean(),
+      v.description("透传插件：Node 内置模块直通。默认 true，关掉需自行承担内置模块被替换成浏览器桩的后果。"),
+    ),
+    true,
+  ),
+  except: v.optional(
+    v.pipe(v.array(v.string()), v.description("透传插件：从外部名单里再排除掉的包名（这些包照常打包）。")),
+    [],
+  ),
+});
+
+/** `externalDependencies` 的对象写法：第一级固定 `{ enable, value }`，配置全部在 value 里 */
+const externalDependenciesObjectSchema = v.object({
+  enable: v.optional(
+    v.pipe(v.boolean(), v.description("默认开；关掉后不排除任何用户依赖、不写安装清单、不安装，npm 依赖全部照常打包（引擎自带模块与 Node 内置模块由运行时提供，始终不打包，不受本开关影响）。")),
+    true,
+  ),
+  value: v.optional(
+    v.pipe(externalDependenciesValueSchema, v.description("排除配置；省略或留空 = 全部默认（只直通 Node 内置模块，其余照常打包）。")),
+  ),
+});
+
 /**
  * application 与 vitest 两条链路同名同义的字段。写于一处，两个 schema 展开同一份，
  * 不会出现“application 已加而 vitest 漏加”。
@@ -374,11 +425,17 @@ export const sharedOptionFields = {
   ),
   externalDependencies: v.optional(
     v.pipe(
-      v.array(v.string()),
+      v.union([v.array(v.string()), externalDependenciesObjectSchema]),
       v.description(
-        "不打包进产物、运行时由外部提供的包。口径与官方一致：`@foo/bar` 会将包内所有路径视为外部，" +
-          "包括 `@foo/bar/baz`。引擎自带的模块（`godot`、`godot.annotations`、`godot.worker`、`jsb.*` 等）" +
-          "已固定为外部，不用写在这里。",
+        `控制哪些 npm 包不打包进产物、运行时由外部提供。两种写法：
+① 包名数组（简写）：\`["picomatch"]\`，等价于对象写法的 \`install\` 列表（排除并安装）。排除口径同官方：说明符精确匹配，写什么就外部什么；子路径（\`@foo/bar/baz\`）要外部就在列表里单独写它。
+② 对象 \`{ enable, value }\`（第一级固定这两个字段）：\`enable\` 默认 \`true\`，排除配置全部写在 \`value\` 里：
+- \`exclude\`：单纯排除，不打包也不安装，运行时靠工程 / 工作区的 node_modules 解析；
+- \`install\`：排除并安装，额外写进产物目录生成的 package.json 并自动安装；
+- 打包时的排除面是两个列表的并集；node binding / wasm / 内部按相对路径读文件的包走 \`install\`（只拆二进制会碰坏包内部的相对路径布局，整包交给运行时解析才安全）；
+- \`deps\` / \`devDeps\` / \`peerDeps\` / \`optionalDeps\` / \`nodeBuiltins\` / \`except\` 透传给匹配实现（vite-plugin-externalize-deps），默认只排除 Node 内置模块与两个列表列的包，例如 \`{ "deps": true }\` 可改成按工程 package.json 整批排除依赖。
+\`enable: false\` 时不排除任何用户依赖、不写清单、不安装，npm 依赖全部照常打包（引擎自带模块与 Node 内置模块由运行时提供，始终不打包，不受本开关影响）。
+被写入安装清单的包，构建完成后构建器会在产物目录生成 package.json（列出它们及工作区内实装的版本）并自动安装（按工程的包管理器：从 lockfile / packageManager 字段自动判定 npm / pnpm / yarn / bun，判不出用 npm），运行时从产物目录逐级向上的 node_modules 解析到。引擎自带的模块（\`godot\`、\`godot.annotations\`、\`godot.worker\`、\`jsb.*\` 等）始终不打包，不用写在这里。`,
       ),
     ),
     [],

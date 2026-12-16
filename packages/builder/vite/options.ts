@@ -3,17 +3,6 @@ import type { AssetPattern, EntryPattern, StyleEntry } from "./options-schema";
 import { toPosix } from "../shared/path";
 
 /**
- * `externalDependencies` 的匹配口径（官方原文）：`@foo/bar` 把该包内**所有路径**
- * 都算外部，含 `@foo/bar/baz` 这样的子路径。裸名同理。
- */
-export function isExternalDependency(id: string, packages: string[]): boolean {
-  for (const pkg of packages) {
-    if (id === pkg || id.startsWith(`${pkg}/`)) return true;
-  }
-  return false;
-}
-
-/**
  * 引擎自带的模块：这些说明符由 GodotJS 在运行时提供，磁盘上没有对应文件，必须让打包器原样
  * 保留。`godot` / `godot-jsb` 是引擎 C++ 注册的模块加载器，`godot.*` 与 `jsb.*` 是运行时
  * bundle 里 define 出来的模块（`godot.annotations` 的 `createClassBinder`、`godot.worker` 的

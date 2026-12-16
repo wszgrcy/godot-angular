@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveEntries, mergeEntryPatterns } from "../build-core";
 import {
-  isExternalDependency,
   isGodotBuiltinModule,
   normalizeAssets,
   normalizeEntries,
@@ -171,19 +170,6 @@ describe("isGodotBuiltinModule（引擎自带模块必须外部化）", () => {
     for (const id of ["godot-angular", "godot-angular/core", "rxjs", "jsbi", "@foo/godot"]) {
       expect(isGodotBuiltinModule(id), id).toBe(false);
     }
-  });
-});
-
-describe("isExternalDependencies（口径同 @angular/build）", () => {
-  it("裸名精确匹配", () => {
-    expect(isExternalDependency("tslib", ["tslib"])).toBe(true);
-    expect(isExternalDependency("tslibx", ["tslib"])).toBe(false);
-  });
-
-  it("scoped 包把包内所有路径算外部，含子路径", () => {
-    expect(isExternalDependency("@foo/bar", ["@foo/bar"])).toBe(true);
-    expect(isExternalDependency("@foo/bar/baz", ["@foo/bar"])).toBe(true);
-    expect(isExternalDependency("@foo/barry", ["@foo/bar"])).toBe(false);
   });
 });
 

@@ -26,7 +26,13 @@ import {
 import { cssPlugins, GLOBAL_CSS_VIRTUAL } from "./css-plugin";
 import { entryImportLockPlugin } from "./entry-import-plugin";
 import { godotInteropPlugin } from "./godot-interop";
-import { isExternalDependency, isGodotBuiltinModule, normalizeAssets, normalizeEntries, normalizeGlobalStyles } from "./options";
+import { finalizeExternalDependencies, type InstallRunner } from "./external-deps";
+import { nodeExternalizeDepsPlugin, resolveExternalStrategy } from "./node-external";
+import {
+  normalizeAssets,
+  normalizeEntries,
+  normalizeGlobalStyles,
+} from "./options";
 import { assertEngineOutDir } from "./engine-out-dir";
 import { globInputPaths } from "./glob-input";
 import {
@@ -192,6 +198,11 @@ export type GodotViteBuildInternals = {
    * 引擎测试用它将入口替换为虚拟模块：场景脚本不应让使用方自行编写一份。
    */
   inputOverride?: Record<string, string>;
+  /**
+   * 替换安装执行器（测试用）。默认自动判定工程的包管理器（lockfile / packageManager
+   * 字段，npm / pnpm / yarn / bun）后执行它的生产依赖安装。
+   */
+  installRunner?: InstallRunner;
 };
 
 /**
@@ -214,18 +225,38 @@ export async function runGodotViteBuild(
 ): Promise<{ success: boolean }> {
   const prepared = await prepareConfig(options, context);
   if (!prepared) return { success: false };
-  const { config, entryCount } = prepared;
+  const { config, entryCount, outDir } = prepared;
   try {
     await build(config);
   } catch (err) {
     context.logger.error(formatBuildError(err));
     return { success: false };
   }
+  if (!(await finalizeExternal({ ...options, outDir }, context))) return { success: false };
   context.logger.info(
     `已生成 ${entryCount} 个入口 → ${relative(context.workspaceRoot, resolve(context.workspaceRoot, options.outputPath))}` +
       "（产物名 = 源码相对工程根的路径）",
   );
   return { success: true };
+}
+
+/**
+ * 构建产物完成后的外部依赖收尾：写产物 package.json + 按工程的包管理器自动安装。
+ * 没有要安装的包时零操作。
+ */
+async function finalizeExternal(
+  options: GodotViteBuildOptions & { outDir: string },
+  context: BuilderContext,
+): Promise<boolean> {
+  const strategy = resolveExternalStrategy(options.externalDependencies);
+  return finalizeExternalDependencies({
+    // 安装清单只包含排除并安装的包；关闭机制（enable:false）时清单为空，收尾零操作
+    installPackages: strategy ? strategy.install : [],
+    workspaceRoot: context.workspaceRoot,
+    outDir: options.outDir,
+    log: context.logger,
+    runner: options.installRunner,
+  });
 }
 
 /**
@@ -276,7 +307,10 @@ export async function* runGodotViteWatch(
     // bufferedValuesFrom：一轮不丢——消费端尚未 yield 完就编译完成的几轮，会以数组形式一次性传递
     for await (const batch of bufferedValuesFrom(cycles)) {
       for (const ok of batch) {
-        if (ok) {
+        // 外部依赖收尾靠“清单没变且 node_modules 还在”跳过重复安装；首轮装完后
+        // 后续轮几乎都是空操作。失败轮不收尾：产物是坏的，装依赖没有意义。
+        const settled = ok && (await finalizeExternal({ ...options, outDir: prepared.outDir }, context));
+        if (settled) {
           context.logger.info(
             `已生成 ${prepared.entryCount} 个入口 → ${relative(
               context.workspaceRoot,
@@ -287,7 +321,7 @@ export async function* runGodotViteWatch(
           context.logger.warn(`本轮构建失败（watch 继续监听，文件修改后将自动重新构建）`);
         }
         // 失败不结束生成器：watch 的语义就是“出错后继续监听”，修改后下一轮自动到来
-        yield { success: ok };
+        yield { success: settled };
       }
     }
   } finally {
@@ -300,7 +334,7 @@ export async function* runGodotViteWatch(
 async function prepareConfig(
   options: GodotViteBuildOptions,
   context: BuilderContext,
-): Promise<{ config: InlineConfig; entryCount: number } | null> {
+): Promise<{ config: InlineConfig; entryCount: number; outDir: string } | null> {
   const {
     entries,
     tsConfig,
@@ -325,6 +359,15 @@ async function prepareConfig(
     logLevel,
     compilation,
   } = options;
+
+  // 外部化判定始终由 vite-plugin-externalize-deps 承担：引擎自带模块与 Node 内置模块
+  // 是运行时事实（引擎/Node 提供，打包必炸），不管开关都外部；开关只决定用户依赖
+  // 的两列（exclude/install）与自动安装是否生效
+  const externalStrategy = resolveExternalStrategy(externalDependencies) ?? {
+    exclude: [],
+    install: [],
+    pluginOptions: {},
+  };
 
   // 引擎只认 .godot/GodotJS 前缀，写到外面时带导出属性的脚本类会让引擎硬崩，
   // 原因见 script-class-path.ts 顶部。
@@ -407,6 +450,8 @@ async function prepareConfig(
       ...(conditions?.length ? { conditions } : {}),
     },
     plugins: [
+      // 外部化判定（只读 package.json 生成 external 判定，不参与其它钩子，顺序无关）
+      nodeExternalizeDepsPlugin(externalStrategy, context.workspaceRoot),
       preloadHelperStubPlugin(),
       ...loaderPlugin(loader),
       // polyfill 由一个插件同时管理两头（虚拟入口 + 产物层注入 require）。必须在最前面：
@@ -449,9 +494,7 @@ async function prepareConfig(
         }
         : {}),
       rollupOptions: {
-        // GodotJS 内建模块 + externalDependencies，产物里原样保留 require(...)
-        external: (id: string) =>
-          isGodotBuiltinModule(id) || isExternalDependency(id, externalDependencies),
+        // 外部化判定全部由 plugins 里的 nodeExternalizeDepsPlugin 负责（见 node-external.ts）
         input: { ...input, [POLYFILL_ENTRY_NAME]: POLYFILL_ENTRY_SPECIFIER },
         // 不设这个，入口的具名导出会被摇掉且**不报错**（整个 App 组件会跟着一起消失）
         preserveEntrySignatures: "strict",
@@ -472,9 +515,9 @@ async function prepareConfig(
   if (options.viteConfig) {
     const merged = await mergeUserViteConfig(config, options.viteConfig, context);
     if (!merged) return null;
-    return { config: merged, entryCount };
+    return { config: merged, entryCount, outDir };
   }
-  return { config, entryCount };
+  return { config, entryCount, outDir };
 }
 
 function angularPlugins(

@@ -1164,7 +1164,7 @@ SIGILL 硬崩——不是 JS 异常，JS 侧的 try/catch 拦不住。
 | `tsConfig` `outputPath` `sourceMap` `define` | 与官方同名同义 |
 | `optimization` | 同名但仅接受 `true` / `false` 或 `{ scripts }`。`scripts` 开启 JS 压缩并将 `ngDevMode` 固定为 `false`（运行期告警随之停止），关闭时固定为 `true`。不接受 `styles` 与 `fonts`：本包不压缩 CSS、不内联字体，书写时直接报错，而非静默无效 |
 | `polyfills` | 追加的 polyfill 说明符，默认 `[]`。构建器始终先生成一个入口，首行固定引入它自带的补丁模块（`builder/vite/polyfills.ts`），本选项的条目追加其后，无法关闭必带项。注意：只能写包名或绝对路径，`./xxx` 这种相对路径解析不了（虚拟入口无目录基准） |
-| `externalDependencies` | 不打入产物、运行时由外部提供的包。口径与官方一致，`godot` 固定为外部依赖 |
+| `externalDependencies` | 控制哪些 npm 包不打包、运行时由外部提供。写包名数组时等价于下面对象写法的 `install`（排除并安装）。对象 `{ enable, value }` 第一级固定这两个字段，排除配置全在 `value` 里，包名列表拆成两个数组：`exclude` 单纯排除（不打包也不安装，运行时靠工程/工作区 `node_modules` 逐级向上解析，典型是构建期工具库）；`install` 排除并安装（额外写进产物目录生成的 `package.json` 并由构建器自动安装（用哪个包管理器从 lockfile / `packageManager` 字段自动判定，支持 npm / pnpm / yarn / bun，判不出用 npm；清单未变且产物目录 `node_modules` 还在时自动跳过；pnpm 自动带 `--ignore-workspace` 避免被上层 workspace 接管）；node binding / wasm / 内部按相对路径读文件的包走这里，只拆二进制会碰坏包内部的相对路径布局，整包交给运行时才安全）。打包时的排除面是两数组的并集；口径同官方：说明符精确匹配，写什么就外部什么，子路径（\`@foo/bar/baz\`）要外部就在列表里单独写它。`value` 还可透传 `deps` / `devDeps` / `peerDeps` / `optionalDeps` / `nodeBuiltins` / `except` 给匹配实现（vite 生态的 vite-plugin-externalize-deps，内置模块名单不在本构建器里维护）。`enable: false` 时不排除任何用户依赖、不写清单、不安装，npm 依赖全部照常打包（引擎自带模块与 Node 内置模块由运行时提供，始终不打包，不受这个开关影响）。`godot` 相关模块始终不打包，不用写 |
 | `fileReplacements` | 按文件替换，`{replace, with}` |
 | `assets` | 原样拷贝到产物目录（主题 `.tres`、字体、图标），不做 hash |
 | `deleteOutputPath` | 构建前清空 `outputPath`，默认 `true` |

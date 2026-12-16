@@ -24,6 +24,7 @@
             ],
             "optimization": false,
             "sourceMap": false,
+            "externalDependencies": { "enable": true, "value": { "install": ["picomatch"] } },
             "specInclude": [
               "src/tests/engine/*.spec.ts"
             ],

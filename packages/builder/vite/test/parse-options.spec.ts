@@ -30,6 +30,41 @@ describe("parseOptions", () => {
     expect(o.polyfills).toEqual([]);
   });
 
+  it("externalDependencies：数组写法原样保留", () => {
+    const o = parseOptions(applicationOptionsSchema, { ...minimal, externalDependencies: ["picomatch"] }, "application");
+    expect(o.externalDependencies).toEqual(["picomatch"]);
+  });
+
+  it("externalDependencies：对象写法第一级只有 enable/value，value 内字段补默认值", () => {
+    const o = parseOptions(
+      applicationOptionsSchema,
+      { ...minimal, externalDependencies: { value: { install: ["picomatch"] } } },
+      "application",
+    );
+    expect(o.externalDependencies).toEqual({
+      enable: true,
+      value: {
+        exclude: [],
+        install: ["picomatch"],
+        deps: false,
+        devDeps: false,
+        peerDeps: false,
+        optionalDeps: false,
+        nodeBuiltins: true,
+        except: [],
+      },
+    });
+  });
+
+  it("externalDependencies：enable:false 保留关掉意图", () => {
+    const o = parseOptions(
+      applicationOptionsSchema,
+      { ...minimal, externalDependencies: { enable: false } },
+      "application",
+    );
+    expect((o.externalDependencies as { enable: boolean }).enable).toBe(false);
+  });
+
   it("optimization：布尔与对象均归一为 { scripts }", () => {
     expect(normalizeOptimization(true)).toEqual({ scripts: true });
     expect(normalizeOptimization(false)).toEqual({ scripts: false });

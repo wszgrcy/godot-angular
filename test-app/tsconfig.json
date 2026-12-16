@@ -10,8 +10,8 @@
     "importHelpers": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
-    "typeRoots": ["./typings"],
-    "types": ["godot"]
+    "typeRoots": ["./typings", "../node_modules/@types"],
+    "types": ["godot", "node"]
   },
   "angularCompilerOptions": {
     "enableI18nLegacyMessageIdFormat": false,
