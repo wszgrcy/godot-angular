@@ -1,4 +1,5 @@
 import { parse as flatParse, stringify as flatStringify } from "flatted";
+import type { ChildProcess } from "node:child_process";
 import { WebSocketServer, WebSocket, type RawData } from "ws";
 import { PORT_RETRIES, startPort } from "../../shared/engine-port.js";
 import { packContext } from "./regexp-codec.js";
@@ -47,6 +48,33 @@ export class GodotVitestSession {
   private readonly listeners = new Set<MessageListener>();
 
   private boundPort: number | undefined;
+
+  private engineProcess: ChildProcess | undefined;
+  private engineExited: Promise<void> | undefined;
+
+  /** builder 启动引擎进程后登记到这里，测试收尾时用来等引擎自行退出。 */
+  bindEngineProcess(proc: ChildProcess): void {
+    this.engineProcess = proc;
+    this.engineExited = new Promise<void>((resolve) => {
+      if (proc.exitCode !== null) return resolve();
+      proc.once("exit", () => resolve());
+    });
+  }
+
+  /**
+   * 关闭连接后等引擎察觉 socket 已断、自行 `quit` 并带回真实退出码（通常是下一帧）。
+   * 等待有上限：引擎卡死时不能拖住宿主退出，超时就放弃等待，由宿主的收尾钩子处置。
+   */
+  async waitForEngineExit(timeoutMs = 3_000): Promise<void> {
+    if (!this.engineProcess || !this.engineExited) return;
+    if (this.engineProcess.exitCode !== null) return;
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+    });
+    await Promise.race([this.engineExited, timeout]);
+    clearTimeout(timer);
+  }
 
   constructor(
     private readonly options: {

@@ -48,6 +48,10 @@ export class GodotPoolWorker implements PoolWorker {
     this.stopped = true;
     this.unsubscribe();
     await this.session.release();
+    // 连接已断，引擎会在下一帧自行退出并带回自己的退出码（0=测试正常跑完）。
+    // 等它一下，消除“宿主先退、把还活着的引擎 SIGTERM 掉”的竞态：被信号杀死的
+    // 进程没有退出码（null），会把正常收尾和崩溃混成同一种日志。
+    await this.session.waitForEngineExit();
   }
 
   /** 引擎是常驻运行环境，切换文件无需重建，复用可省掉每次重开引擎的几秒。 */

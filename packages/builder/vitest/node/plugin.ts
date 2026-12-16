@@ -36,7 +36,6 @@ export interface GodotEngineVitestOptions extends GodotEngineLaunchOptions {
  */
 export function godotEngineTest(options: GodotEngineVitestOptions): Plugin {
   const { session } = options;
-  let child: ChildProcess | undefined;
 
   return {
     name: "vitest-godot-pool",
@@ -70,16 +69,11 @@ export function godotEngineTest(options: GodotEngineVitestOptions): Plugin {
         .start()
         .then(() => launchEngine(options, session.port))
         .then((proc: ChildProcess | undefined) => {
-          child = proc;
+          if (proc) session.bindEngineProcess(proc);
         })
         .catch((err: Error) => {
           process.stderr.write(`[cuj-vitest] ${err.message}\n`);
         });
-    },
-
-    closeBundle(): void {
-      terminate(child);
-      child = undefined;
     },
   };
 }
