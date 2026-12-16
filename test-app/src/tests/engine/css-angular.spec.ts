@@ -421,7 +421,7 @@ describe("class 绑定驱动级联", () => {
 /**
  * 元素选择器拼写 Godot 类名的告警：组件 CSS 中写错类名，使用者需要在 Godot 控制台
  * 看到提示，而不是静默零命中。告警由 `buildRuleSets` 报出，本处验证的是**运行时那一段接线**；
- * 纯逻辑（行号、大小写、只查开头元素名）由 packages/css/test/cascade.spec.ts 验证。
+ * 纯逻辑（行号、大小写、只查开头元素名）由 packages/library/css/test/cascade.spec.ts 验证。
  */
 describe("元素选择器拼错的告警能到使用者眼前", () => {
   beforeEach(() => resetWarnOnce());

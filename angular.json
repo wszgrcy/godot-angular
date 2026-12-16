@@ -9,17 +9,34 @@
       "prefix": "godot",
       "architect": {
         "build": {
-          "builder": "@angular/build:ng-packagr",
+          "builder": "@angular/build:library",
           "options": {
-            "project": "packages/library/ng-package.json"
+            "tsConfig": "packages/library/tsconfig.lib.json",
+            "outputPath": "dist",
+            "allowedNonPeerDependencies": [
+              "@analogjs/vite-plugin-angular",
+              "@angular-devkit/architect",
+              "@angular-devkit/core",
+              "@angular/build",
+              "@babel/core",
+              "@rolldown/pluginutils",
+              "commander",
+              "flatted",
+              "is-relative",
+              "magic-string",
+              "normalize-path",
+              "picomatch",
+              "tinyglobby",
+              "valibot",
+              "vite",
+              "ws"
+            ]
           },
           "configurations": {
             "production": {
               "tsConfig": "packages/library/tsconfig.lib.prod.json"
             },
-            "development": {
-              "tsConfig": "packages/library/tsconfig.lib.json"
-            }
+            "development": {}
           },
           "defaultConfiguration": "production"
         }

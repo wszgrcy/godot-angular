@@ -1,5 +1,5 @@
 /// <reference path="../../../typings/ng-dev-mode.d.ts" />
-// `ngDevMode` 为全局声明：本地 tsc 依据 tsconfig 的 include 获取它，ng-packagr 为入口点
+// `ngDevMode` 为全局声明：本地 tsc 依据 tsconfig 的 include 获取它，library builder 为入口点
 // 自建编译程序时不读 include，仅跟随三重斜线引用（口径同 css 入口）。
 
 export { godotClass } from "./godot-host";

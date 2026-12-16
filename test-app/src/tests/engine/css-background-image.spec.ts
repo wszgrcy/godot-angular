@@ -3,7 +3,7 @@
  *
  * 运行于真实引擎：断言的内容是节点上的 stylebox 变更为何种类型、纹理是否已挂载。
  * `url()` 的写法校验（多个 url、非 res:// 路径、gradient、none）属于纯解析，
- * 在 packages/css/test/css-background-image.spec.ts 中约束。
+ * 在 packages/library/css/test/css-background-image.spec.ts 中约束。
  *
  * 夹具 fixtures/css-texture-fixture.tres 是一个 NoiseTexture2D（Texture2D 的派生类），
  * 遵循与真实图片完全相同的加载路径，而它本身是文本文件，可以纳入版本库。

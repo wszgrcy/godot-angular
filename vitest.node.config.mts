@@ -11,7 +11,7 @@ export default defineConfig({
       // 下面那条前缀匹配为 `core/index.ts/core`。
       {
         find: "godot-angular/css",
-        replacement: path.resolve("packages/css/index.ts"),
+        replacement: path.resolve("packages/library/css/index.ts"),
       },
       {
         find: "godot-angular/core",
@@ -26,7 +26,6 @@ export default defineConfig({
   test: {
     environment: "node",
     include: [
-      "packages/css/**/test/**/*.spec.ts",
       "packages/library/**/test/**/*.spec.ts",
       "packages/builder/**/test/**/*.spec.ts",
     ],

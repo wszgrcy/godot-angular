@@ -13,6 +13,12 @@
     "url": "git+https://github.com/wszgrcy/godot-angular.git"
   },
   "exports": {
+    ".": "./index.ts",
+    "./core": "./core/index.ts",
+    "./css": "./css/index.ts",
+    "./forms": "./forms/index.ts",
+    "./router": "./router/index.ts",
+    "./testing": "./testing/index.ts",
     "./vitest": {
       "types": "./builder/vitest/node/index.d.ts",
       "default": "./builder/vitest/node/index.mjs"

@@ -171,7 +171,7 @@ for (const target of TARGETS) {
   const target_path = join(outDir, target.out);
   if (check) {
     // “不存在”与“内容不同步”必须分开报告：dist 是库与 builder 共用的，
-    // ng-packagr 的 deleteDestPath 会将整个 dist 清除，只运行过 build:lib 时此处根本没有
+    // library builder 的 deleteOutputPath 会将整个 dist 清除，只运行过 build:lib 时此处根本没有
     // 文件。统一描述为“不同步”会误导为“形状改了未提交”，而真实原因只是未运行 build:builder。
     if (!existsSync(target_path)) {
       console.error(

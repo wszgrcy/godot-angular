@@ -1,7 +1,7 @@
 /**
  * 状态伪类的**内部成本**取证：一次重算实际执行了多少次操作。
  *
- * 运行于 **node** 环境（vitest.node.config.mts）：`packages/css` 不 import `godot`，
+ * 运行于 **node** 环境（vitest.node.config.mts）：`packages/library/css` 不 import `godot`，
  * `Cascade` 仅依赖 `StyleBackend` 接口，因此可借助 mock backend 精确统计
  * 「一次重算实际执行了多少次操作」——此为引擎内 spec 无法做到的（该侧仅能观察最终 item）。
  *

@@ -30,8 +30,7 @@
             "coverage": {
               "enabled": true,
               "include": [
-                "../packages/library/**/*.ts",
-                "../packages/css/**/*.ts"
+                "../packages/library/**/*.ts"
               ],
               "exclude": [
                 "**/*.spec.ts",

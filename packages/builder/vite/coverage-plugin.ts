@@ -8,7 +8,7 @@ import { CUJ_COVERAGE_KEY, COVERAGE_PACKAGE_ENV, COVERAGE_PACKAGE_ON } from "../
 import { toPosix, withoutQuery } from "../shared/path";
 import { NEVER_ID } from "../shared/hook-filter";
 
-/** 发布物里存放库代码的目录（ng-packagr 的产物目录）。 */
+/** 发布物里存放库代码的目录（library builder 的产物目录）。 */
 const ARTIFACT_DIR = "fesm2022";
 
 export interface CoverageInstrumentOptions {

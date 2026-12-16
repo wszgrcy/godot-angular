@@ -3,7 +3,7 @@
  *
  * 运行于真实引擎：断言的内容是节点上的字体覆盖（has_theme_font_override / get_theme_font），
  * 以及资源能否确实被 ResourceLoader 加载。写法校验（多个 url()、非 res:// 路径、
- * 后缀不支持等）属于纯解析，在 packages/css/test/css-font-face.spec.ts 中约束。
+ * 后缀不支持等）属于纯解析，在 packages/library/css/test/css-font-face.spec.ts 中约束。
  *
  * 夹具 fixtures/css-font-fixture.tres 是一个 FontVariation：它继承 Font，
  * 因此能遵循与真实字体文件完全相同的加载与覆盖路径，而它本身是文本文件，可以纳入版本库。

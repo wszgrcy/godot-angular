@@ -22,7 +22,7 @@ import { describe, expect, it } from "vitest";
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..", "..", "..");
 
-/** 构建产物里的 css 入口（ng-packagr 产物，未压缩，`ngDevMode` 尚未被替换） */
+/** 构建产物里的 css 入口（library builder 产物，未压缩，`ngDevMode` 尚未被替换） */
 function cssBundle(): string {
   const dir = resolve(repoRoot, "dist", "fesm2022");
   expect(existsSync(dir), `未找到 ${dir}，请先执行 pnpm build`).toBe(true);

@@ -16,7 +16,7 @@ function pumpFrameClock(deltaMs: number): void {
   clock.run(deltaMs);
 }
 // builder 消费库只能经过发布出去的公开 API（库的二级入口之间靠包名互引），
-// 看上去像“自己 import 自己”，但那是 ng-packagr 重写依赖的唯一入口。
+// 看上去像“自己 import 自己”，但那是 library builder 保留包名互引的唯一入口。
 import { pumpEngineFrames, setEngineSceneRoot } from "godot-angular/testing";
 import { forwardConsole } from "./console-forward";
 import { createTestModuleRegistry, type TestModuleMap } from "./registry";

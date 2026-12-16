@@ -3,7 +3,7 @@
  *
  * 运行于真实引擎，断言仅关注节点上的主题覆盖（has_theme_*_override / get_theme_*），
  * 不涉及像素，也不涉及级联内部计数。「一次重算执行了几次操作」一类计数探针仍位于
- * packages/css/test/ 下的 Node 用例中，两侧不重复。
+ * packages/library/css/test/ 下的 Node 用例中，两侧不重复。
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { Button, ItemList, Label, PanelContainer, TextEdit, ThemeDB, type Control, type StyleBoxFlat } from "godot";

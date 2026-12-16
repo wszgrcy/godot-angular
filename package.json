@@ -24,7 +24,7 @@
     "test:all": "pnpm run test:node && pnpm run test",
     "typecheck": "pnpm run build && pnpm run typecheck:lib && pnpm run typecheck:css && pnpm run typecheck:builder && pnpm run typecheck:test-app && pnpm run typecheck:tools",
     "typecheck:lib": "tsc -p packages/library/tsconfig.json --noEmit",
-    "typecheck:css": "tsc -p packages/css/tsconfig.json --noEmit",
+    "typecheck:css": "tsc -p packages/library/css/tsconfig.json --noEmit",
     "typecheck:builder": "tsc -p packages/builder/tsconfig.json --noEmit",
     "typecheck:test-app": "pnpm --filter test-app typecheck",
     "typecheck:tools": "tsc -p tools/tsconfig.json --noEmit"
@@ -61,7 +61,6 @@
     "is-relative": "^1.0.0",
     "istanbul-lib-instrument": "^6.0.3",
     "magic-string": "^0.30.21",
-    "ng-packagr": "22.3.0",
     "normalize-path": "^3.0.0",
     "picomatch": "^4.0.7",
     "rxjs": "7.8.2",

@@ -1,6 +1,6 @@
-/// <reference path="../../typings/ng-dev-mode.d.ts" />
+/// <reference path="../../../typings/ng-dev-mode.d.ts" />
 // 上一行并非冗余：`ngDevMode` 为全局声明，只能通过它进入编译程序。本地 tsc 依据
-// tsconfig 的 include，但 ng-packagr 为入口点自建编译程序时不读 include，仅跟随三重斜线引用。
+// tsconfig 的 include，但 library builder 按入口文件自建编译程序时不读 include，仅跟随三重斜线引用。
 
 // 对外入口。本包与 NativeScript/packages/core 的对应关系（逐符号的等级与差异见各文件）：
 //   selector.ts   ← ui/styling/css-selector.ts

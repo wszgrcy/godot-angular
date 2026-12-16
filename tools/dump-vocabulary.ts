@@ -66,7 +66,7 @@ function main(): void {
     }
 
     const classCount = Object.keys(payload.classes).length;
-    const out = join(repoRoot, "packages/css/vocabulary.data.ts");
+    const out = join(repoRoot, "packages/library/css/vocabulary.data.ts");
     writeFileSync(
       out,
       `/**
@@ -86,7 +86,7 @@ export const VOCABULARY_META = {
 `,
       "utf8",
     );
-    console.log(`词汇表已写入 packages/css/vocabulary.data.ts（${classCount} 个类，引擎 ${payload.engine}）`);
+    console.log(`词汇表已写入 packages/library/css/vocabulary.data.ts（${classCount} 个类，引擎 ${payload.engine}）`);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

@@ -148,7 +148,7 @@ function buildSchema(): Json {
 
 /**
  * 登记到发布包 package.json 的 exports。
- * 必须在库构建之后运行：ng-packagr 会将 exports 中的子路径当作二级入口探测，
+ * 必须在库构建之后运行：library builder 会从库源码 package.json 重建 exports，
  * 先写入后构建会被它移除。
  */
 function registerExport(outPath: string): void {

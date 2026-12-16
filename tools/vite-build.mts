@@ -40,7 +40,7 @@ function collectEntries(): Record<string, string> {
  * 那条路径必须在产物中真实存在。
  *
  * 例外仅为 `godot-angular/css`：它被上述规则排除在外，运行时由使用方的
- * node_modules 解析至 ng-packagr 产物，而那份产物中 `ngDevMode` 为自由标识符（ng-packagr
+ * node_modules 解析至 library builder 产物，而那份产物中 `ngDevMode` 为自由标识符（library builder
  * 不做 define），在 Node 中 import 当场抛 ReferenceError。现改为内联至 builder 产物，由下方
  * `define` 固定——Node 侧的问题在 Node 的构建配置中解决，不向源码中写入运行期全局赋值。
  */
