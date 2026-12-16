@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { globSync } from "tinyglobby";
 import type { CoverageProvider, CoverageProviderModule } from "vitest/node";
 import { COVERAGE_ENV } from "../../shared/coverage";
@@ -187,9 +187,20 @@ const providerModule: CoverageProviderModule = {
       onAfterSuiteRun: (meta) => {
         reports += 1;
         attached += attachInputSourceMaps(meta.coverage, env.sourceRoot);
+        // vitest 5 起 worker 侧只传“已写入 coverageFilesDirectory 的文件名”（见 BaseCoverageProvider），
+        // 引擎的 V8 没有文件系统，覆盖率对象只能在宿主侧代写一次再交文件名。
+        if (typeof meta.coverage !== "string") {
+          const dir = (inner as { coverageFilesDirectory?: string }).coverageFilesDirectory;
+          if (!dir) {
+            return inner.onAfterSuiteRun({ ...meta, coverage: "" });
+          }
+          const file = join(dir, `engine-${Date.now()}-${reports}.json`);
+          writeFileSync(file, JSON.stringify(meta.coverage));
+          return inner.onAfterSuiteRun({ ...meta, coverage: file });
+        }
         return inner.onAfterSuiteRun(meta);
       },
-      onTestRunStart: () => inner.onTestRunStart?.(),
+      onTestRunStart: (specifications) => inner.onTestRunStart?.(specifications),
       onTestFailure: () => inner.onTestFailure?.(),
       generateCoverage: async (reportContext) => {
         const coverageMap = (await inner.generateCoverage(reportContext)) as Partial<CoverageMapLike> | undefined;
