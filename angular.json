@@ -25,10 +25,12 @@
               "is-relative",
               "magic-string",
               "normalize-path",
+              "package-manager-detector",
               "picomatch",
               "tinyglobby",
               "valibot",
               "vite",
+              "vite-plugin-externalize-deps",
               "ws"
             ]
           },
