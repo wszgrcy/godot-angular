@@ -12,8 +12,9 @@ import {
 } from "@angular/core";
 import { ClassDB, Control, Label, Node, VBoxContainer } from "godot";
 import type { TrackingClassSet } from "godot-angular/css";
-import { CssCode, CssWarning, PROPERTY_STATE_CLASSES } from "godot-angular/css";
-import { godotClass } from "./godot-host";
+import { CssCode, CssError, CssWarning, PROPERTY_STATE_CLASSES } from "godot-angular/css";
+import { godotClass, type GodotNodeCtor } from "./godot-host";
+import { GODOT_NODE_TAGS, type GodotNodeTagMap } from "./node-tags";
 import { reportWarning } from "./warn";
 import { coerceToProperty, hasJsAccessor, isControlClass, isNodeClass, nodeHasProperty, resolveTag } from "./registry";
 import { NOOP, tryConnectGodotSignal } from "./godot-events";
@@ -124,6 +125,7 @@ export class GodotRenderer implements Renderer2 {
     component: ComponentDefLike | null = null,
     cssVarNamespace = "",
     compId?: string,
+    private readonly tagRegistry?: GodotNodeTagMap,
   ) {
     this.compId = compId;
     // compId 存在 = 作用域层，不存在 = 全局层；%COMP% 替换为 compId，%NS% 替换为命名空间
@@ -168,6 +170,9 @@ export class GodotRenderer implements Renderer2 {
   // ------------------------------------------------------------------ 创建
 
   createElement(tagName: string): Node {
+    // 注册表优先：显式登记的标签压过 HTML 别名与 ClassDB 类名（口径同 customElements）
+    const registered = this.tagRegistry?.[tagName];
+    if (registered) return this.createRegisteredNode(tagName, registered);
     const className = resolveTag(tagName);
     // 按类名取构造函数。取不到、或取到的不是 Control（<Node>、<Color>）时降级为 VBoxContainer
     // 而不是 Control：裸 Control 不会跟随子节点调整尺寸（尺寸塌缩为 248x0），VBoxContainer 会
@@ -193,6 +198,40 @@ export class GodotRenderer implements Renderer2 {
     node.name = tagName;
     // 只有 Control 进 CSS 级联：theme / stylebox 那套写入 API 挂在 Control 上，非 Control 节点
     // 没有尺寸也没有主题，进级联只会在帧末重算时踩到不存在的 API。
+    if (isControlClass(node.get_class())) this.enroll(node);
+    return node;
+  }
+
+  /**
+   * 用 `provideGodotNodeTags` 登记的类建节点。
+   *
+   * 脚本类实例的 `get_class()` 回基类，所以级联/布局判断照旧成立；字段与方法就在同一个
+   * JS 对象上，绑定写入走 writeProperty 的 `prop in target` 分支，信号解析见 resolveSignalName 的
+   * `has_signal` 兜底。类自己声明的 `_ready` 在 Angular `appendChild`（即 add_child）时触发。
+   */
+  private createRegisteredNode(tagName: string, Ctor: GodotNodeCtor): Node {
+    // 开发模式：所有检查都在构造之前，有问题直接抛，不降级也不告警后继续——
+    // 注册表是作者手写的配置，冲突/错类必须当场暴露，而不是猜一个意图继续跑。
+    // 生产构建不检查（ngDevMode 为假，整段被剪）。
+    if (ngDevMode) {
+      if (isComponentTag(tagName)) {
+        throw new CssError(
+          CssCode.NodeTagCollidesComponent,
+          `<${tagName}> 标签冲突：provideGodotNodeTags 登记了节点类，模板里又有同名组件 / 指令的选择器；两者只能留一个`,
+          { tag: tagName },
+        );
+      }
+      if (!(Ctor === Node || Ctor.prototype instanceof Node)) {
+        throw new CssError(
+          CssCode.NodeTagNotNode,
+          `provideGodotNodeTags 给 <${tagName}> 登记的类不是 Node 子类，无法挂进节点树`,
+          { tag: tagName },
+        );
+      }
+    }
+    // 不写 node.name（内建标签路径才会）：脚本类的名字归类自己（构造函数里设）与
+    // [name] 绑定；未设时引擎在 add_child 自动给名（实测 "@Control@N"），渲染器不覆盖
+    const node = new Ctor();
     if (isControlClass(node.get_class())) this.enroll(node);
     return node;
   }
@@ -357,11 +396,10 @@ export class GodotRenderer implements Renderer2 {
       return;
     }
     if (!nodeHasProperty(target, prop)) {
-      if (ngDevMode) this.warn(
-        CssCode.NodePropertyNotReal,
-        `${target.get_class()}.${prop} 不是真实属性，赋值已丢弃`,
-        { class: target.get_class(), prop },
-      );
+      // id 是“值需要特殊行为”的属性：落键后会被 CSS 的 #id 选择器读到（node.id），
+      // 把文档明确不支持的单点选中意外点亮（单点选中走 class），所以丢弃
+      if (prop === "id") return;
+      (target as unknown as Record<string, unknown>)[prop] = value;
       return;
     }
     // ClassDB 有这条属性 ≠ JS 能写：绑定只为部分属性生成访问器。缺访问器时赋值只写出
@@ -390,6 +428,7 @@ export class GodotRenderer implements Renderer2 {
 
   /**
    * 还原到该类新建时的默认值：Godot 属性强类型，写 null 会被引擎当场拒掉，撤销只能是还原。
+   * JS 成员（脚本类字段）没有 ClassDB 默认值可回，`[x]="null"` 对它们是不做变更（走下方静默分支）。
    * 默认值由 ClassDB 直接给（引擎内部按需实例化一次并缓存，沿继承链）；`property_get_revert`
    * 用不了，它只回答脚本自己声明的自定义默认值，内建属性一律回 null。
    */
@@ -533,11 +572,16 @@ export class GodotRendererFactory implements RendererFactory2 {
   private readonly rendererByCompId = new Map<string, GodotRenderer>();
   private readonly defaultRenderer: GodotRenderer;
   private readonly cssVarNamespace: string;
+  /** `provideGodotNodeTags` 提供的标签注册表，递给每个渲染器；没提供时 undefined，查表走 `?.[tag]` */
+  private readonly tagRegistry?: GodotNodeTagMap;
   private globalCssTaken = false;
 
   constructor() {
     this.cssVarNamespace = inject(CSS_VAR_NAMESPACE, { optional: true }) ?? "";
-    this.defaultRenderer = new GodotRenderer(this.root, this.runtime, null, this.cssVarNamespace);
+    this.tagRegistry = inject(GODOT_NODE_TAGS, { optional: true }) ?? undefined;
+    this.defaultRenderer = new GodotRenderer(
+      this.root, this.runtime, null, this.cssVarNamespace, undefined, this.tagRegistry,
+    );
 
     this.runtime.attach(this.root);
   }
@@ -576,7 +620,9 @@ export class GodotRendererFactory implements RendererFactory2 {
             ));
           }
           // 不传 compId = 归入全局层
-          renderer = new GodotRenderer(this.root, this.runtime, type, this.cssVarNamespace);
+          renderer = new GodotRenderer(
+            this.root, this.runtime, type, this.cssVarNamespace, undefined, this.tagRegistry,
+          );
           break;
         default:
           renderer = new GodotRenderer(
@@ -585,6 +631,7 @@ export class GodotRendererFactory implements RendererFactory2 {
             type,
             this.cssVarNamespace,
             this.appId + "-" + type.id,
+            this.tagRegistry,
           );
       }
       rendererByCompId.set(type.id, renderer);

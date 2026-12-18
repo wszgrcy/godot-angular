@@ -1,5 +1,5 @@
 import { ClassDB } from "godot";
-import type { Label, Node } from "godot";
+import type { Label, Node, Object as GodotObject } from "godot";
 
 /**
  * 常见 HTML 标签 → Godot 类。
@@ -95,15 +95,18 @@ const EVENT_ALIASES: Readonly<Record<string, readonly string[]>> = {
  * 事件名不做任何变形（大小写、后缀均不转换）：模板里要么写引擎的真实信号名，要么写 DOM 事件名。
  * `[(xxx)]` 双向绑定不经过这里：它对应 Angular 组件声明的 `@Output() xxxChange`，
  * Godot 节点没有 output，因此这类名字在此处解析不到。
+ * 脚本类声明的信号（`@bind.signal()` / `add_user_signal`）不在 ClassDB 里（get_class() 只回
+ * 基类），判定统一走实例级 `Object.has_signal()`：它沿继承链查内建信号，也包含自定义信号，不需要再查 ClassDB；连接方式见 tryConnectGodotSignal。
  * 找不到时返回 null，静默还是报错由调用方决定。
  */
-export function resolveSignalName(node: { get_class(): string }, eventName: string): string | null {
-  const className: string = node.get_class();
-
+export function resolveSignalName(
+  node: GodotObject,
+  eventName: string,
+): string | null {
   for (const candidate of EVENT_ALIASES[eventName] ?? []) {
-    if (ClassDB.class_has_signal(className, candidate)) return candidate;
+    if (node.has_signal(candidate)) return candidate;
   }
-  return ClassDB.class_has_signal(className, eventName) ? eventName : null;
+  return node.has_signal(eventName) ? eventName : null;
 }
 
 const propertySetCache = new Map<string, Set<string>>();

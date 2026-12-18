@@ -109,8 +109,6 @@ export enum CssCode {
 
   /** 标签名不是可用的 Godot 控件，已降级为容器 */
   NodeClassFallback = 3001,
-  /** 赋值的名字不是该类的真实属性 */
-  NodePropertyNotReal = 3002,
   /** ClassDB 里有该属性，但 JS 绑定没有生成访问器 */
   NodePropertyNoAccessor = 3003,
   /** 组件使用了 ShadowDom 封装，Godot 无 shadow root */
@@ -127,6 +125,10 @@ export enum CssCode {
   BackendScopeMissing = 3009,
   /** 非 Control 节点（Node3D / Timer 这类）没有 CSS 可写，样式相关写入已忽略 */
   CssOnNonControl = 3010,
+  /** 注册标签与组件 / 指令选择器同名（开发模式检出不降级不告警了事，直接抛 CssError） */
+  NodeTagCollidesComponent = 3012,
+  /** 注册的不是 Node 子类（开发模式检出不降级，直接抛 CssError） */
+  NodeTagNotNode = 3013,
 }
 
 /** 诊断码前缀，输出时形如 `CUJ-1001`。`CUJ` 即仓库名 Control UI JS 的缩写。 */

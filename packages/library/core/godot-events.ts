@@ -1,14 +1,9 @@
 import { Callable } from "godot";
-import type { Node, Signal } from "godot";
+import type { Node } from "godot";
 import { resolveSignalName } from "./registry";
 
 /** 解析不到信号时的空卸载函数（共用一份，避免每次新建闭包）。 */
 export const NOOP = (): void => {};
-
-/** 信号名是运行期字符串，而 `Node` 上没有“任意信号名”索引，只有这一处按名字取。 */
-function signalOf(node: Node, signalName: string): Signal {
-  return (node as unknown as Record<string, Signal>)[signalName];
-}
 
 /**
  * 解析事件名并连接信号；解析不到时返回 null，不告警也不抛，
@@ -24,13 +19,14 @@ export function tryConnectGodotSignal(
   const signalName = resolveSignalName(node, eventName);
   if (!signalName) return null;
   const callable = Callable.create(node, (...args: unknown[]) => handler(...args));
-  const signal = signalOf(node, signalName);
-  signal.connect(callable);
+  // Object.connect 吃注册在引擎里的任意信号名：ClassDB 内建信号与脚本自定义信号
+  //（@bind.signal() / add_user_signal）走同一个入口，参数个数原样递达回调
+  node.connect(signalName, callable);
   return () => {
     try {
-      signal.disconnect(callable);
+      node.disconnect(signalName, callable);
     } catch {
-      /* 节点已释放 */
+      /* 节点可能已先被释放，连接随节点消失，无需退订 */
     }
   };
 }

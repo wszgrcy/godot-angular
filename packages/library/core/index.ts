@@ -38,6 +38,12 @@ export { bindPseudoClasses, hasPseudoBinder, warnUnboundPseudoClasses } from "./
 // readEnvironment 单独留出，供不用 bootstrap 时手动读一次环境。
 export { bindWindowEnvironment, readEnvironment } from "./css-env";
 export { GODOT_PLATFORM_PROVIDERS } from "./bootstrap";
+// 标签注册表：把模板里的 <xxx> 映射到 GodotJS 脚本类（对标 customElements.define）。
+export {
+  GODOT_NODE_TAGS,
+  provideGodotNodeTags,
+  type GodotNodeTagMap,
+} from "./node-tags";
 // 路由 / Location 在 Godot 侧的地基：PlatformLocation（内存历史栈）与空 ViewportScroller。
 // GODOT_APP_PROVIDERS 与 GodotTestingModule 都已带上，使用方一般不需要自己接；
 // 单独给 TestBed 换起始 URL 时才直接引这一组。

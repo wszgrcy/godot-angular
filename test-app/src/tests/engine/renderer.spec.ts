@@ -165,13 +165,13 @@ describe("setProperty", () => {
     expect(label.horizontal_alignment).toBe(1);
   });
 
-  it("驼峰写法不再转换：不是真实属性，告警并忽略", () => {
+  it("驼峰写法不再转换：写进普通 JS 键，snake_case 属性不动", () => {
     const { renderer } = makeRenderer();
     const label = renderer.createText("x") as Label;
-    const { warn } = captureWarn(() => renderer.setProperty(label, "horizontalAlignment", 1));
+    renderer.setProperty(label, "horizontalAlignment", 1);
     expect(label.horizontal_alignment).toBe(0);
-    expect((label as unknown as Record<string, unknown>).horizontalAlignment).toBeUndefined();
-    expectWarned(warn);
+    // ClassDB 查不到的名字不拦截也不告警，直接落键（渲染结果不受影响）
+    expect((label as unknown as Record<string, unknown>).horizontalAlignment).toBe(1);
   });
 
   it("结构体原样写入：调用方递什么就是什么", () => {
@@ -190,12 +190,18 @@ describe("setProperty", () => {
     expect(label.size_flags_vertical).toBe(3);
   });
 
-  it("不存在的属性不写，并告警（GodotJS 会静默接受，不告警就是隐形 bug）", () => {
+  it("认不出的属性名直接落 JS 键（不做存在性检查，搞不坏）", () => {
     const { renderer } = makeRenderer();
     const label = renderer.createText("x") as Label;
-    const { warn } = captureWarn(() => renderer.setProperty(label, "nonexistent_xyz", 5));
-    expect((label as unknown as Record<string, unknown>).nonexistent_xyz).toBeUndefined();
-    expectWarned(warn);
+    renderer.setProperty(label, "nonexistent_xyz", 5);
+    expect((label as unknown as Record<string, unknown>).nonexistent_xyz).toBe(5);
+  });
+
+  it("id 不落键：避免点亮 CSS #id 单点选中（需要特殊行为的例外）", () => {
+    const { renderer } = makeRenderer();
+    const label = renderer.createText("x") as Label;
+    renderer.setProperty(label, "id", "target");
+    expect((label as unknown as Record<string, unknown>).id).toBeUndefined();
   });
 
   it("ng-* 内部属性不透传给节点", () => {
